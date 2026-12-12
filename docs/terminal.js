@@ -72,3 +72,22 @@ function syncMode(){let k=$('metric').value;if(!CLIMATE){let option=$('mode').qu
 for(let id of ['metric','country','window','mode'])$(id).onchange=()=>{syncMode();render()};$('refresh').onclick=refresh;
 $('export').onclick=()=>{let rows=[['pais','localidad','lat','lon','fecha',...keys,'fuente']];for(let c of scope())for(let r of windowRows(c))rows.push([S[c].name,S[c].site,S[c].lat,S[c].lon,r.date,...keys.map(k=>r[k]??''),state[c]||'']);let csv=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n'),u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='DeltaX-'+(CLIMATE?'Climate':'Forecast')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 try{init()}catch(e){console.warn('Inicialización visual',e.message)}syncMode();try{render()}catch(e){console.error('Render inicial',e)}refresh();
+// Isolated point query: do not overwrite or relabel any national series/cache.
+let dxLocalRevision=0;
+globalThis.addEventListener("deltax:cooperative",async({detail:c})=>{
+  const rev=++dxLocalRevision, out=document.getElementById("dx-local-climate");
+  if(!out)return;
+  out.replaceChildren();if(c.lat===null||c.lon===null){out.textContent="Sin coordenada de referencia.";return;}
+  out.textContent="Consultando NASA POWER: "+c.label;
+  try{
+    const result=await queryNASA({lat:c.lat,lon:c.lon});
+    if(rev!==dxLocalRevision)return;
+    const header=document.createElement("p");header.textContent=c.label+" · NASA POWER (grilla puntual, no estación ni promedio territorial) · "+result.rows.length+" registros · "+result.retrievedAt;
+    const a=document.createElement("a");a.href=result.url;a.textContent="Fuente y consulta";a.target="_blank";a.rel="noopener";
+    const table=document.createElement("table");const tr=table.insertRow();["Fecha",...Object.keys(result.units)].forEach(k=>{const th=document.createElement("th");th.textContent=k;tr.append(th)});
+    for(const row of result.rows.slice(-12)){const tr=table.insertRow();[row.date,...Object.keys(result.units).map(k=>row[k])].forEach(v=>tr.insertCell().textContent=v??"—")}
+    const button=document.createElement("button");button.type="button";button.textContent="Exportar consulta puntual";
+    button.onclick=()=>{const keys=Object.keys(result.units),csv=[["cooperative_id","lat","lon","date",...keys].join(","),...result.rows.map(r=>[c.id,c.lat,c.lon,r.date,...keys.map(k=>r[k]??"")].join(","))].join("\n"),u=URL.createObjectURL(new Blob([csv],{type:"text/csv"})),link=document.createElement("a");link.href=u;link.download=c.id+"-climate-reference.csv";link.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+    out.replaceChildren(header,a,table,button);
+  }catch(err){if(rev===dxLocalRevision)out.textContent="Consulta sin datos: "+err.message;}
+});
