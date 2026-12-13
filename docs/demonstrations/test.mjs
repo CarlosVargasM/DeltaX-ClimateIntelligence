@@ -1,0 +1,1 @@
+import {velocity,plume} from './engine.mjs';import assert from 'node:assert/strict';assert.deepEqual(velocity(0,0,5,0,20),[0,0]);assert.ok(Math.abs(velocity(10000,0,5,0,20)[0]-5)<.001);assert.ok(plume(50,0,5,4)>plume(50,20,5,4));

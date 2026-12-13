@@ -1,0 +1,17 @@
+name: Visual demonstration verification
+on:
+  push:
+    branches: ['demo/visual-intelligence']
+  pull_request:
+    paths: ['docs/demonstrations/**','docs/integrated.html']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node docs/demonstrations/test.mjs && node --check docs/demonstrations/app.mjs
