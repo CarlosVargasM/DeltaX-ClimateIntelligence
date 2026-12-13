@@ -1,0 +1,21 @@
+name: Risk engine verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -v
+      - run: python export_risk_grid.py
+      - run: git diff --exit-code -- risk-grid.json
+      - run: node --check terminal.js
+      - run: node --check direct-controls.js
+
+      - run: node --test tests/institutional.test.mjs
+      - run: node --test tests/territorial-geometry.test.mjs
+      - run: node --check risk-institutional.mjs

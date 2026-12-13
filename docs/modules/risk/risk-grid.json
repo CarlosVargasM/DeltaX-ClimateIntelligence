@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "kind": "scenario",
+  "levels": [
+    [
+      "Bajo",
+      "Bajo",
+      "Medio"
+    ],
+    [
+      "Bajo",
+      "Medio",
+      "Alto"
+    ],
+    [
+      "Medio",
+      "Alto",
+      "Crítico"
+    ]
+  ]
+}

@@ -1,0 +1,20 @@
+name: Forecast engine verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install rasterio
+      - run: python -m unittest discover -s tests -p test_gaez.py -v
+      - run: node --test tests/predictive.test.mjs
+      - run: node --check docs/predictive.mjs
+      - run: node --input-type=module -e "import {fetchEnsemble,models} from './docs/ensemble.mjs'; for (const m of Object.keys(models)){const r=await fetchEnsemble({lat:13.64,lon:-88.79},m,'precipitation_sum',null); if(!r.rows.some(x=>x.n>1))throw Error('Sin datos'); console.log(m,r.rows.length,r.rows[0]);}"

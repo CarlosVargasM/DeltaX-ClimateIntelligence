@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "kind": "scenario",
+  "levels": [
+    [
+      "Bajo",
+      "Bajo",
+      "Medio"
+    ],
+    [
+      "Bajo",
+      "Medio",
+      "Alto"
+    ],
+    [
+      "Medio",
+      "Alto",
+      "Crítico"
+    ]
+  ],
+  "description": "Configuración ilustrativa previa de la terminal; no metodología calibrada ni probabilidad observada."
+}

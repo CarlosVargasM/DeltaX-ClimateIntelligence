@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {classify,inform,config} from '../institutional-engine.mjs';
+test('25 PARM cells match p. 26 and p.29, two reds same priority',()=>{const expected=[[0,0,0,1,1],[0,0,1,1,2],[0,1,1,2,2],[1,1,2,2,3],[1,2,2,3,3]];for(let i=1;i<=5;i++)for(let j=1;j<=5;j++)assert.equal(classify('PARM',i,j).color,expected[i-1][j-1]);assert.equal(classify('PARM',5,5).level,classify('PARM',4,4).level)});
+test('16 WMO cells match figure 2 2015',()=>{const expected=[[0,0,1,1],[0,0,1,2],[0,1,2,2],[0,1,2,3]];for(let i=1;i<=4;i++)for(let j=1;j<=4;j++)assert.equal(classify('WMO',i,j).color,expected[i-1][j-1])});
+test('INFORM aggregation and missing input',()=>{assert.equal(inform(8,4,2),4);assert.equal(inform(0,5,10),0);assert.throws(()=>inform(null,5,5));assert.throws(()=>inform(11,5,5));assert.throws(()=>classify('PARM',0,1))});
