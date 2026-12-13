@@ -1,0 +1,66 @@
+name: Integrated modules offline checks
+on:
+  push:
+    branches: ['integration/climate-intelligence']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test dependencies
+        run: python3 -m pip install rasterio
+      - name: Unit tests base
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: |
+          python3 -m unittest discover -v
+          node --test tests/climate-engine.test.mjs tests/regional-climate.test.mjs
+      - name: Unit tests docs/modules/forecast
+        if: ${{ !cancelled() }}
+        working-directory: docs/modules/forecast
+        run: |
+          python3 -m unittest discover -s tests -p test_gaez.py -v
+          node --test tests/predictive.test.mjs
+      - name: Unit tests docs/modules/early-warning
+        if: ${{ !cancelled() }}
+        working-directory: docs/modules/early-warning
+        run: |
+          python3 -m unittest discover -s tests -v
+          node --test tests/*.test.mjs
+      - name: Unit tests docs/modules/risk
+        if: ${{ !cancelled() }}
+        working-directory: docs/modules/risk
+        run: |
+          python3 -m unittest discover -v
+          node --test tests/*.test.mjs
+      - name: Check integration navigation and module JavaScript syntax
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from html.parser import HTMLParser
+          p = Path('docs/integrated.html')
+          class Links(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.urls=[]
+              def handle_starttag(self, tag, attrs):
+                  a=dict(attrs)
+                  if 'data-url' in a: self.urls.append(a['data-url'])
+                  if tag=='iframe' and 'src' in a: self.urls.append(a['src'])
+          parser=Links(); parser.feed(p.read_text())
+          assert len(set(parser.urls)) >= 2, parser.urls
+          for url in parser.urls:
+              assert (p.parent / url).is_file(), url
+              print('OK', url)
+          PY
+          find . -name '*.mjs' -not -path './.git/*' -print0 | xargs -0 -r -n1 node --check
