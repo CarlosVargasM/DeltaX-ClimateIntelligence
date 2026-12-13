@@ -1,0 +1,23 @@
+name: New functionality live source verification
+on:
+  push:
+    paths: ['tests/live_gaez.py', '.github/workflows/new-source-live.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install rasterio
+      - run: PYTHONPATH=. python tests/live_gaez.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-live-report
+          path: gaez-live.json
