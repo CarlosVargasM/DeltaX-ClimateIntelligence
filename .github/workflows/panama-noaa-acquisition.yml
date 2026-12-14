@@ -1,0 +1,73 @@
+name: Panama authorized NOAA data acquisition
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/panama-noaa-acquisition.yml'
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Acquire and verify original GFS numerical fields for Panama
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p data
+          python - <<'PY'
+          import urllib.request, urllib.parse, datetime as dt, hashlib, json, pathlib, time
+          root=pathlib.Path('data')
+          now=dt.datetime.now(dt.timezone.utc)
+          # Use the latest complete cycle; fall back to preceding cycles if not yet available.
+          cycle=now.replace(hour=(now.hour//6)*6,minute=0,second=0,microsecond=0)-dt.timedelta(hours=6)
+          base='https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl'
+          bounds={'leftlon':-84,'rightlon':-76,'toplat':11,'bottomlat':6,'subregion':''}
+          variables=['UGRD','VGRD','VVEL','HGT','TMP','RH','SPFH','TCDC','GUST','PRMSL','APCP']
+          levels=['10_m_above_ground','2_m_above_ground','surface','mean_sea_level','entire_atmosphere','1000_mb','925_mb','850_mb','700_mb','500_mb','300_mb','200_mb']
+          report={'agency':'NOAA / National Weather Service / NCEP','product':'Global Forecast System 0.25 degrees','bounds':bounds,'files':[],'errors':[]}
+          def fetch(c,h):
+              p=dict(bounds,file=f'gfs.t{c:%H}z.pgrb2.0p25.f{h:03d}',dir=f'/gfs.{c:%Y%m%d}/{c:%H}/atmos')
+              p.update({'var_'+v:'on' for v in variables})
+              p.update({'lev_'+v:'on' for v in levels})
+              u=base+'?'+urllib.parse.urlencode(p)
+              req=urllib.request.Request(u,headers={'User-Agent':'DeltaX-Panama-research/1.0'})
+              with urllib.request.urlopen(req,timeout=45) as response:
+                  b=response.read(25*1024*1024+1)
+              if len(b)>25*1024*1024: raise ValueError('Unexpectedly large subset')
+              # Check every GRIB2 message, not merely a successful HTTP response.
+              i=0; count=0
+              while i<len(b):
+                  if b[i:i+4]!=b'GRIB' or b[i+7]!=2: raise ValueError('Not GRIB2')
+                  n=int.from_bytes(b[i+8:i+16],'big')
+                  if n<20 or i+n>len(b) or b[i+n-4:i+n]!=b'7777': raise ValueError('Truncated message')
+                  i+=n; count+=1
+              if not count: raise ValueError('Empty dataset')
+              name=f'gfs_panama_{c:%Y%m%d_%H}_f{h:03d}.grib2'
+              (root/name).write_bytes(b)
+              return {'name':name,'url':u,'cycle_utc':c.isoformat(),'forecast_hour':h,'valid_utc':(c+dt.timedelta(hours=h)).isoformat(),'bytes':len(b),'grib_messages':count,'sha256':hashlib.sha256(b).hexdigest()}
+          for attempt in range(4):
+              c=cycle-dt.timedelta(hours=6*attempt)
+              try:
+                  report['files'].append(fetch(c,0)); break
+              except Exception as e:
+                  report['errors'].append(f'{c.isoformat()} f000: {e}')
+          else:
+              (root/'manifest.json').write_text(json.dumps(report,indent=2)); raise SystemExit('No valid GFS cycle retrieved')
+          for h in [3,6,12,24]:
+              time.sleep(2)
+              try: report['files'].append(fetch(c,h))
+              except Exception as e: report['errors'].append(f'f{h:03d}: {e}')
+          (root/'manifest.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          if len(report['files'])<5: raise SystemExit('Partial data acquisition; see manifest')
+          PY
+      - name: Upload original data and provenance
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: panama-noaa-gfs-original
+          path: data/
+          if-no-files-found: warn
+          retention-days: 30
