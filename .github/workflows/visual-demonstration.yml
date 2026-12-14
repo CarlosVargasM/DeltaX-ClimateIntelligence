@@ -15,3 +15,52 @@ jobs:
         with:
           node-version: 22
       - run: node docs/demonstrations/test.mjs && node --check docs/demonstrations/app.mjs
+      - run: npm install --no-save playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - name: Desktop and mobile browser controls
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory docs >/tmp/dx-demo.log 2>&1 &
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8765/demonstrations/index.html >/dev/null && break; sleep 1; done
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import assert from 'node:assert/strict';
+          const origin='http://127.0.0.1:8765';
+          const browser=await chromium.launch({headless:true});
+          const page=await browser.newPage({viewport:{width:1440,height:900}});
+          const errors=[];
+          page.on('pageerror',e=>errors.push(e.message));
+          page.on('response',r=>{if(r.url().startsWith(origin)&&r.status()>=400&&!r.url().endsWith('/favicon.ico'))errors.push(r.url()+': '+r.status())});
+          try {
+          await page.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
+          const response=await page.goto(origin+'/demonstrations/index.html');
+          assert.equal(response.status(),200);
+          assert.match(await page.title(),/DeltaX/);
+          const x=page.locator('#speed');await x.evaluate(el=>{el.value=12;el.dispatchEvent(new Event('input',{bubbles:true}))});await page.waitForFunction(()=>document.getElementById('metrics').textContent.includes('12 m/s'));
+
+          for (const name of ['cfd-san-carlos-dos-v2-light.html','windninja-san-carlos-dos.html']) {
+            const a=await page.goto(origin+'/demonstrations/'+name);
+            assert.equal(a.status(),200);
+            await page.locator('canvas').first().waitFor({state:'visible'});
+            if(name.startsWith('cfd')){
+              await page.locator('[data-depth="600"]').click();
+              await page.locator('#next').click();
+              assert.equal(await page.locator('#clock').innerText(),'15:00 UTC');
+              assert.notEqual(await page.locator('#mean').innerText(),'—');
+            }else{
+              await page.locator('#a').selectOption('grass_100');
+              assert.match(await page.locator('#ta').innerText(),/Pastizales/);
+            }
+          }
+          await page.setViewportSize({width:390,height:844});
+          await page.goto(origin+'/demonstrations/index.html');
+          assert.ok(await page.locator('main').isVisible());
+          await page.screenshot({path:'demo-mobile.png',fullPage:true});
+          assert.deepEqual(errors,[]);
+          } finally {await browser.close()}
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-mobile
+          path: demo-mobile.png
+          if-no-files-found: ignore
