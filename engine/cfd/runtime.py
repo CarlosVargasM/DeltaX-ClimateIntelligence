@@ -22,7 +22,10 @@ def model_from_config(c):
         raise ValueError('scenario_id and valid kind required')
     bed=np.asarray(c['bed'],float);depth=np.asarray(c['depth'],float)
     nz=c['nz']; dx=float(c['dx']);dz=float(c['dz'])
-    if type(nz) is not int or not np.isfinite([dx,dz]).all() or min(dx,dz)<=0 or bed.ndim!=2 or not 3<=nz<=64 or bed.size*nz>100000:
+    large=os.environ.get('CFD_PRESSURE_SOLVER')=='amg'
+    max_cells=2000000 if large else 100000
+    max_nz=256 if large else 64
+    if type(nz) is not int or not np.isfinite([dx,dz]).all() or min(dx,dz)<=0 or bed.ndim!=2 or not 3<=nz<=max_nz or bed.size*nz>max_cells:
         raise ValueError('grid invalid or exceeds batch resource limit')
     wind=np.asarray(c.get('wind',[0,0]),float)
     if wind.shape!=(2,) or not np.isfinite(wind).all(): raise ValueError('invalid wind')
