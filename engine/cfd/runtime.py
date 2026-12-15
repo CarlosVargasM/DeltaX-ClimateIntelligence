@@ -47,14 +47,14 @@ def snapshot(m,path):
 
 def execute(c,seconds,out,db=None,frames=5):
     if not np.isfinite(seconds) or seconds<=0: raise ValueError('duration must be finite and positive')
-    if not 2<=frames<=31: raise ValueError('frames out of bounds')
+    if type(frames) is not int or frames<2: raise ValueError('at least two output frames required')
     m=model_from_config(c); initial=m.total_water_mass();air,water=seeds(m)
     run_id=str(uuid.uuid4());out=Path(out)/run_id;out.mkdir(parents=True,exist_ok=False)
-    steps=0; snapshot(m,out/'frame_000.npz')
+    steps=0; snapshot(m,out/f'frame_{0:0{max(3,len(str(frames-1)))}d}.npz')
     for i,target in enumerate(np.linspace(0,seconds,frames)[1:],1):
         while target-m.time>1e-9:
             m.step(min(.2,.8*m.stable_dt(),target-m.time));air.advance(m);water.advance(m);steps+=1
-        snapshot(m,out/f'frame_{i:03d}.npz')
+        snapshot(m,out/f'frame_{i:0{max(3,len(str(frames-1)))}d}.npz')
     np.savez_compressed(out/'pathlines.npz',time_s=np.array([v[0] for v in air.history]),air_xyz_m=np.array([v[1] for v in air.history]),water_xyz_m=np.array([v[1] for v in water.history]))
     fields=(m.u,m.v,m.w,m.h,m.pressure,m.temperature,m.vapor,m.cloud,m.rain,m.aerosol)
     report=dict(steps=steps,simulated_seconds=m.time,water_mass_relative_error=abs(m.total_water_mass()-initial)/max(initial,1.),max_divergence_s_inv=float(np.max(np.abs(m.divergence()))),min_depth_m=float(m.h.min()),all_fields_finite=all(np.isfinite(f).all() for f in fields))
