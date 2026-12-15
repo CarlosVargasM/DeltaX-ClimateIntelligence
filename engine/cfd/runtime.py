@@ -46,24 +46,37 @@ def snapshot(m,path):
     wet=m.h>1e-5
     water_u=np.divide((m.qx+np.roll(m.qx,1,1))/2,m.h,out=np.zeros_like(m.h),where=wet)
     water_v=np.divide((m.qy+np.roll(m.qy,1,0))/2,m.h,out=np.zeros_like(m.h),where=wet)
-    np.savez_compressed(path,time_s=m.time,dx_m=m.grid.dx,dz_m=m.grid.dz,bed_m=m.grid.bed,air_mask=m.mask,wind_velocity_m_s=np.stack(m.cell_velocity()),water_depth_m=m.h,water_velocity_m_s=np.stack((water_u,water_v)),pressure_perturbation_pa=m.pressure,temperature_K=m.temperature,vapor_kg_kg=m.vapor,cloud_kg_kg=m.cloud,rain_kg_kg=m.rain,aerosol_kg_kg=m.aerosol,precipitation_mm_h=m.precipitation*3600,evaporation_kg_m2_s=m.evaporation,eddy_viscosity_m2_s=m.viscosity()-m.air_viscosity*m.mask,**diagnostics(m))
+    np.savez_compressed(path,time_s=m.time,dx_m=m.grid.dx,dz_m=m.grid.dz,bed_m=m.grid.bed,air_mask=m.mask,wind_velocity_m_s=np.stack(m.cell_velocity()),water_depth_m=m.h,water_velocity_m_s=np.stack((water_u,water_v)),pressure_perturbation_pa=m.pressure,temperature_K=m.temperature,vapor_kg_kg=m.vapor,cloud_kg_kg=m.cloud,rain_kg_kg=m.rain,aerosol_kg_kg=m.aerosol,precipitation_mm_h=m.precipitation*3600,model_precipitation_mm_h=m.model_precipitation*3600,external_water_exchange_kg=m.external_water_exchange_kg,evaporation_kg_m2_s=m.evaporation,eddy_viscosity_m2_s=m.viscosity()-m.air_viscosity*m.mask,**diagnostics(m))
 
 def execute(c,seconds,out,db=None,frames=5):
     if not np.isfinite(seconds) or seconds<=0: raise ValueError('duration must be finite and positive')
     if type(frames) is not int or frames<2: raise ValueError('at least two output frames required')
     m=model_from_config(c); initial=m.total_water_mass();air,water=seeds(m,c.get('trajectory_seed_count',100))
+    forcing=c.get('surface_weather_forcing')
+    forcing_index=0
+    if forcing is not None:
+        if not forcing or forcing[0]['start_s']!=0 or forcing[-1]['end_s']<seconds:raise ValueError('archived weather does not cover requested duration')
+        for i,row in enumerate(forcing):
+            if not np.isfinite([row['start_s'],row['end_s'],row['precipitation_kg_m2_s']]).all() or row['end_s']<=row['start_s'] or row['precipitation_kg_m2_s']<0 or (i and row['start_s']!=forcing[i-1]['end_s']):raise ValueError('invalid or discontinuous weather forcing')
+        observed_mask=np.asarray(c['surface_precipitation_mask'],bool)
+        if observed_mask.shape!=m.h.shape:raise ValueError('weather forcing mask does not match grid')
     run_id=str(uuid.uuid4());out=Path(out)/run_id;out.mkdir(parents=True,exist_ok=False)
     steps=0; snapshot(m,out/f'frame_{0:0{max(3,len(str(frames-1)))}d}.npz')
     for i,target in enumerate(np.linspace(0,seconds,frames)[1:],1):
         while target-m.time>1e-9:
             dt=min(.8*m.stable_dt(),target-m.time)
             if os.environ.get('CFD_PRESSURE_SOLVER')!='amg':dt=min(.2,dt)
+            if forcing is not None:
+                while forcing_index+1<len(forcing) and m.time>=forcing[forcing_index]['end_s']-1e-9:forcing_index+=1
+                row=forcing[forcing_index]
+                dt=min(dt,row['end_s']-m.time)
+                m.prescribed_surface_precipitation=(row['precipitation_kg_m2_s'],observed_mask)
             if not np.isfinite(dt) or dt<=0 or m.time+dt<=m.time:raise RuntimeError('time integration cannot advance')
             m.step(dt);air.advance(m);water.advance(m);steps+=1
         snapshot(m,out/f'frame_{i:0{max(3,len(str(frames-1)))}d}.npz')
     np.savez_compressed(out/'pathlines.npz',time_s=np.array([v[0] for v in air.history]),air_xyz_m=np.array([v[1] for v in air.history]),water_xyz_m=np.array([v[1] for v in water.history]))
     fields=(m.u,m.v,m.w,m.h,m.pressure,m.temperature,m.vapor,m.cloud,m.rain,m.aerosol)
-    report=dict(steps=steps,simulated_seconds=m.time,water_mass_relative_error=abs(m.total_water_mass()-initial)/max(initial,1.),max_divergence_s_inv=float(np.max(np.abs(m.divergence()))),min_depth_m=float(m.h.min()),all_fields_finite=all(np.isfinite(f).all() for f in fields))
+    report=dict(steps=steps,simulated_seconds=m.time,external_water_exchange_kg=m.external_water_exchange_kg,water_mass_relative_error=abs(m.total_water_mass()-initial-m.external_water_exchange_kg)/max(initial,abs(m.external_water_exchange_kg),1.),max_divergence_s_inv=float(np.max(np.abs(m.divergence()))),min_depth_m=float(m.h.min()),all_fields_finite=all(np.isfinite(f).all() for f in fields))
     report['numerical_acceptance']=bool(report['all_fields_finite'] and report['min_depth_m']>=-1e-12 and report['water_mass_relative_error']<1e-10 and report['max_divergence_s_inv']<1e-8)
     files=[{'relative_path':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'bytes':p.stat().st_size} for p in sorted(out.glob('*.npz'))]
     manifest=dict(schema='deltax.cfd.run.v1',run_id=run_id,created_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),scenario_id=c['scenario_id'],scenario_kind=c['kind'],source_revision=os.environ.get('CFD_REVISION','local'),physical_validation='controlled numerical model; not operationally validated',axes='air arrays z,y,x; velocity components x,y,z; water arrays y,x; coordinates local Cartesian metres',diagnostics=report,assets=files)
