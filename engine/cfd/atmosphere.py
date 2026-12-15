@@ -20,6 +20,9 @@ class Atmosphere(Coupled):
         if any(np.any(a<0) for a in (self.vapor,self.cloud,self.aerosol,self.rain)): raise ValueError('negative mixing ratio')
         if np.any(self.temperature[self.mask]<180) or np.any(self.temperature[self.mask]>350): raise ValueError('temperature out of warm-cloud model range')
         self.precipitation=np.zeros_like(self.h)
+        self.model_precipitation=np.zeros_like(self.h)
+        self.prescribed_surface_precipitation=None
+        self.external_water_exchange_kg=0.
         self.tref=float(np.mean(self.temperature[self.mask]))
         # Optional finite-capacity surface thermal reservoir (J m^-2 K^-1).
         self.surface_temperature=None if surface_temperature is None else np.broadcast_to(np.asarray(surface_temperature,float),self.h.shape).copy()
@@ -106,8 +109,18 @@ class Atmosphere(Coupled):
         self.cloud-=fallout; self.rain+=fallout
         mass=self.sediment_rain(dt)
         # Base solver has a fixed air mask. Limit scenarios to small surface perturbations.
-        self.h+=mass/self.rw
-        self.precipitation=mass/dt # kg m^-2 s^-1
+        self.model_precipitation=mass/dt
+        # Optional observed/reanalysis ground precipitation boundary. Do not add
+        # the observed rate on top of the model's deposition at those cells.
+        # The difference is an explicitly accounted external water exchange,
+        # not an inferred observation of the atmospheric rain column.
+        surface_mass=mass
+        if self.prescribed_surface_precipitation is not None:
+            rate,observed_mask=self.prescribed_surface_precipitation
+            surface_mass=np.where(observed_mask,rate*dt,mass)
+            self.external_water_exchange_kg+=float((surface_mass-mass).sum()*self.grid.dx**2)
+        self.h+=surface_mass/self.rw
+        self.precipitation=surface_mass/dt # kg m^-2 s^-1
         virtual=self.temperature*(1+.61*self.vapor-self.cloud-self.rain)
         b=np.where(self.mask,9.81*(virtual-self.tref)/self.tref,0.)
         self.w+=dt*.5*(b+np.roll(b,-1,axis=0))*self.mz
