@@ -64,9 +64,17 @@ class Coupled:
             hierarchy=pyamg.smoothed_aggregation_solver(A,max_coarse=100)
             preconditioner=hierarchy.aspreconditioner(cycle='V')
             def solve(rhs):
-                x,info=cg(A,rhs,M=preconditioner,rtol=1e-12,atol=1e-12,maxiter=300)
-                if info!=0: raise RuntimeError(f'pressure solver did not converge: {info}')
-                return x
+                # No fixed total iteration ceiling. SciPy's internal batch may
+                # stop before convergence; continue from the last iterate.
+                x=None
+                while True:
+                    previous=x
+                    x,info=cg(A,rhs,x0=previous,M=preconditioner,rtol=1e-12,atol=1e-12)
+                    if info<0 or not np.isfinite(x).all():
+                        raise RuntimeError(f'pressure solver numerical breakdown: {info}')
+                    if info==0:return x
+                    if previous is not None and np.array_equal(previous,x):
+                        raise RuntimeError('pressure solver stagnated without convergence')
             self.solve=solve
         else:
             self.solve=factorized(A[1:,1:].tocsc())
