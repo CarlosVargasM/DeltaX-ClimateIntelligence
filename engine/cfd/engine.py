@@ -6,7 +6,8 @@ Horizontal boundary: configurable periodic or impermeable; solid top/bottom. Thi
 from dataclasses import dataclass
 import numpy as np
 from scipy.sparse import coo_matrix
-from scipy.sparse.linalg import factorized
+from scipy.sparse.linalg import factorized, cg
+import os
 
 @dataclass
 class Grid:
@@ -55,7 +56,21 @@ class Coupled:
             a=ids[face]; b=np.roll(ids,-1,axis=axis)[face]; k=1/ds**2
             rows.extend(a); cols.extend(b); vals.extend(np.full(a.size,-k)); rows.extend(b); cols.extend(a); vals.extend(np.full(a.size,-k)); np.add.at(diag,a,k); np.add.at(diag,b,k)
         n=len(diag); rows.extend(range(n)); cols.extend(range(n)); vals.extend(diag)
-        A=coo_matrix((vals,(rows,cols)),shape=(n,n)).tocsc(); self.solve=factorized(A[1:,1:]); self.project(1.)
+        A=coo_matrix((vals,(rows,cols)),shape=(n,n)).tocsr()
+        del rows,cols,vals,diag
+        if os.environ.get('CFD_PRESSURE_SOLVER')=='amg':
+            import pyamg
+            A=A[1:,1:].tocsr()
+            hierarchy=pyamg.smoothed_aggregation_solver(A,max_coarse=100)
+            preconditioner=hierarchy.aspreconditioner(cycle='V')
+            def solve(rhs):
+                x,info=cg(A,rhs,M=preconditioner,rtol=1e-12,atol=1e-12,maxiter=300)
+                if info!=0: raise RuntimeError(f'pressure solver did not converge: {info}')
+                return x
+            self.solve=solve
+        else:
+            self.solve=factorized(A[1:,1:].tocsc())
+        self.project(1.)
     def _neighbor(self,a,shift,axis):
         b=np.roll(a,shift,axis)
         if not (False,*self.grid.periodic)[axis]:
