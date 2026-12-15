@@ -55,7 +55,6 @@ def execute(c,seconds,out,db=None,frames=5):
     steps=0; snapshot(m,out/'frame_000.npz')
     for i,target in enumerate(np.linspace(0,seconds,frames)[1:],1):
         while target-m.time>1e-9:
-            if steps>=50000: raise RuntimeError('step budget exceeded')
             m.step(min(.2,.8*m.stable_dt(),target-m.time));air.advance(m);water.advance(m);steps+=1
         snapshot(m,out/f'frame_{i:03d}.npz')
     np.savez_compressed(out/'pathlines.npz',time_s=np.array([v[0] for v in air.history]),air_xyz_m=np.array([v[1] for v in air.history]),water_xyz_m=np.array([v[1] for v in water.history]))
