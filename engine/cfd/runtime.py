@@ -23,8 +23,7 @@ def model_from_config(c):
     bed=np.asarray(c['bed'],float);depth=np.asarray(c['depth'],float)
     nz=c['nz']; dx=float(c['dx']);dz=float(c['dz'])
     large=os.environ.get('CFD_PRESSURE_SOLVER')=='amg'
-    max_nz=256 if large else 64
-    if type(nz) is not int or not np.isfinite([dx,dz]).all() or min(dx,dz)<=0 or bed.ndim!=2 or not 3<=nz<=max_nz or (not large and bed.size*nz>100000):
+    if type(nz) is not int or not np.isfinite([dx,dz]).all() or min(dx,dz)<=0 or bed.ndim!=2 or nz<3 or (not large and nz>64) or (not large and bed.size*nz>100000):
         raise ValueError('grid invalid or exceeds batch resource limit')
     wind=np.asarray(c.get('wind',[0,0]),float)
     if wind.shape!=(2,) or not np.isfinite(wind).all(): raise ValueError('invalid wind')
