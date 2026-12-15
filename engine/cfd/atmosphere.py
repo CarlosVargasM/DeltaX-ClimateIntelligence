@@ -24,6 +24,7 @@ class Atmosphere(Coupled):
         self.model_precipitation=np.zeros_like(self.h)
         self.prescribed_surface_precipitation=None
         self.external_water_exchange_kg=0.
+        self.soil=None
         self.tref=float(np.mean(self.temperature[self.mask]))
         # Optional finite-capacity surface thermal reservoir (J m^-2 K^-1).
         self.surface_temperature=None if surface_temperature is None else np.broadcast_to(np.asarray(surface_temperature,float),self.h.shape).copy()
@@ -77,7 +78,8 @@ class Atmosphere(Coupled):
         return .622*e/np.maximum(p-e,1.)
     def total_water_mass(self):
         g=self.grid
-        return float(self.rw*self.h.sum()*g.dx**2+self.ra*(self.vapor+self.cloud+self.rain).sum()*g.dx**2*g.dz)
+        soil_mass=0. if self.soil is None else self.rw*self.soil.storage.sum()*g.dx**2
+        return float(self.rw*self.h.sum()*g.dx**2+self.ra*(self.vapor+self.cloud+self.rain).sum()*g.dx**2*g.dz+soil_mass)
     def terminal_rain_velocity(self):
         # Klemp & Wilhelmson (1978), SI form documented in ERF/WRF Kessler.
         # https://erf.readthedocs.io/en/latest/theory/Microphysics.html
@@ -129,6 +131,7 @@ class Atmosphere(Coupled):
             self.external_water_exchange_kg+=float((surface_mass-mass).sum()*self.grid.dx**2)
         self.h+=surface_mass/self.rw
         self.precipitation=surface_mass/dt # kg m^-2 s^-1
+        if self.soil is not None:self.soil.exchange(self.h,dt)
         virtual=self.temperature*(1+.61*self.vapor-self.cloud-self.rain)
         b=np.where(self.mask,9.81*(virtual-self.tref)/self.tref,0.)
         self.w+=dt*.5*(b+np.roll(b,-1,axis=0))*self.mz
