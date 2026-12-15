@@ -15,8 +15,9 @@ class Atmosphere(Coupled):
             return np.where(self.mask,a,0.)
         self.temperature=field(temperature); self.vapor=field(vapor)
         self.cloud=field(cloud); self.aerosol=field(aerosol); self.rain=field(rain)
-        self.rain_fall_speed=float(rain_fall_speed)
-        if not np.isfinite(self.rain_fall_speed) or self.rain_fall_speed<0: raise ValueError("invalid rain fall speed")
+        # None selects the state-dependent Kessler bulk terminal velocity.
+        self.rain_fall_speed=None if rain_fall_speed is None else float(rain_fall_speed)
+        if self.rain_fall_speed is not None and (not np.isfinite(self.rain_fall_speed) or self.rain_fall_speed<0): raise ValueError("invalid rain fall speed")
         if any(np.any(a<0) for a in (self.vapor,self.cloud,self.aerosol,self.rain)): raise ValueError('negative mixing ratio')
         if np.any(self.temperature[self.mask]<180) or np.any(self.temperature[self.mask]>350): raise ValueError('temperature out of warm-cloud model range')
         self.precipitation=np.zeros_like(self.h)
@@ -77,6 +78,11 @@ class Atmosphere(Coupled):
     def total_water_mass(self):
         g=self.grid
         return float(self.rw*self.h.sum()*g.dx**2+self.ra*(self.vapor+self.cloud+self.rain).sum()*g.dx**2*g.dz)
+    def terminal_rain_velocity(self):
+        # Klemp & Wilhelmson (1978), SI form documented in ERF/WRF Kessler.
+        # https://erf.readthedocs.io/en/latest/theory/Microphysics.html
+        if self.rain_fall_speed is not None:return np.full_like(self.rain,self.rain_fall_speed)*self.mask
+        return 36.34*(.001*self.ra*np.maximum(self.rain,0.))**.1364*(self.ra/1.16)**(-.5)*self.mask
     def sediment_rain(self,dt):
         # Explicit downward finite-volume flux, subcycled for positivity. A solid
         # interface intercepts droplets; no periodic wrapping through the top.
@@ -85,8 +91,10 @@ class Atmosphere(Coupled):
         below=np.roll(self.mask,1,axis=0); below[0]=False
         interior=self.mask & below; bottom=self.mask & ~below
         while remaining>1e-12:
-            sub=min(remaining,.8*dz/self.rain_fall_speed)
-            out=self.rain*(sub*self.rain_fall_speed/dz)*self.mask
+            velocity=self.terminal_rain_velocity(); fastest=float(velocity.max())
+            if fastest==0:break
+            sub=min(remaining,.8*dz/fastest)
+            out=self.rain*(sub*velocity/dz)*self.mask
             incoming=np.roll(out*interior,-1,axis=0); incoming[-1]=0
             self.rain+=incoming-out
             mass+=self.ra*dz*(out*bottom).sum(axis=0)
