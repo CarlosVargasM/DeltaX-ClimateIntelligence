@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: CarlosVargasM/DeltaX-ClimateIntelligence
-          ref: ${{ github.repository == 'CarlosVargasM/DeltaX-ClimateIntelligence' && github.sha || 'dev/earth-dynamics' }}
+          ref: ${{ github.repository == 'CarlosVargasM/DeltaX-ClimateIntelligence' && github.sha || '6755ceaa4c55ad3f24f741755adb3ebbc257f960' }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
