@@ -110,3 +110,26 @@ def test_prescribed_surface_rain_mass_accounting():
     m.step(dt)
     assert np.allclose(m.precipitation,rate)
     assert np.isclose(m.total_water_mass()-initial,m.external_water_exchange_kg,rtol=1e-9,atol=1e-9)
+
+
+def test_soil_column_conserves_surface_and_pore_water():
+    from soil_column import SoilColumn
+    shape=(3,4);layer=(2,*shape)
+    soil=SoilColumn([.05,.1],np.full(layer,.4),np.full(layer,.2),np.full(layer,1300.),np.full(layer,.2),np.ones(shape,bool))
+    h=np.full(shape,.01)
+    total=h.sum()+soil.storage.sum()
+    for _ in range(10):soil.exchange(h,.1)
+    assert soil.cumulative_infiltration_m.sum()>0
+    assert np.isclose(h.sum()+soil.storage.sum(),total,rtol=1e-12)
+    assert (h>=0).all() and (soil.storage>=0).all() and (soil.storage<=soil.capacity+1e-12).all()
+
+
+def test_coupled_soil_infiltration_mass_budget():
+    from soil_column import SoilColumn
+    b=np.zeros((4,5));layer=(2,*b.shape)
+    m=Atmosphere(Grid(b,10,5,5),np.full(b.shape,.01),rain_fall_speed=None)
+    m.soil=SoilColumn([.05,.1],np.full(layer,.4),np.full(layer,.2),np.full(layer,1300.),np.full(layer,.2),np.ones(b.shape,bool))
+    initial=m.total_water_mass()
+    m.step(min(.1,.8*m.stable_dt()))
+    assert m.soil.cumulative_infiltration_m.sum()>0
+    assert np.isclose(m.total_water_mass(),initial,rtol=1e-12)
