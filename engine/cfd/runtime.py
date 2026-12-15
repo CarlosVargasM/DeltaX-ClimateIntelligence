@@ -48,7 +48,8 @@ def snapshot(m,path):
     np.savez_compressed(path,time_s=m.time,dx_m=m.grid.dx,dz_m=m.grid.dz,bed_m=m.grid.bed,air_mask=m.mask,wind_velocity_m_s=np.stack(m.cell_velocity()),water_depth_m=m.h,water_velocity_m_s=np.stack((water_u,water_v)),pressure_perturbation_pa=m.pressure,temperature_K=m.temperature,vapor_kg_kg=m.vapor,cloud_kg_kg=m.cloud,rain_kg_kg=m.rain,aerosol_kg_kg=m.aerosol,precipitation_mm_h=m.precipitation*3600,evaporation_kg_m2_s=m.evaporation,eddy_viscosity_m2_s=m.viscosity()-m.air_viscosity*m.mask,**diagnostics(m))
 
 def execute(c,seconds,out,db=None,frames=5):
-    if not np.isfinite(seconds) or not 0<seconds<=300 or not 2<=frames<=31: raise ValueError('duration/frames out of bounds')
+    if not np.isfinite(seconds) or seconds<=0: raise ValueError('duration must be finite and positive')
+    if not 2<=frames<=31: raise ValueError('frames out of bounds')
     m=model_from_config(c); initial=m.total_water_mass();air,water=seeds(m)
     run_id=str(uuid.uuid4());out=Path(out)/run_id;out.mkdir(parents=True,exist_ok=False)
     steps=0; snapshot(m,out/'frame_000.npz')
