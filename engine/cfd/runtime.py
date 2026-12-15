@@ -31,11 +31,14 @@ def model_from_config(c):
     optional=('temperature','vapor','cloud','rain','aerosol','surface_temperature','vegetation_lad','land_drag','smagorinsky','manning')
     return Atmosphere(g,depth,wind=wind,**{k:c[k] for k in optional if k in c})
 
-def seeds(m):
+def seeds(m,count=100):
     d=m.grid.dx;dz=m.grid.dz
-    z,y,x=np.where(m.mask); picks=np.arange(0,len(x),max(1,len(x)//100))[:100]
+    if count is not None and (type(count) is not int or count<1):raise ValueError('trajectory seed count must be positive or None for all')
+    def indices(n):
+        return np.arange(n) if count is None or count>=n else np.linspace(0,n-1,count,dtype=int)
+    z,y,x=np.where(m.mask); picks=indices(len(x))
     air=np.column_stack(((x[picks]+.5)*d,(y[picks]+.5)*d,(z[picks]+.5)*dz))
-    y,x=np.where(m.h>1e-5); picks=np.arange(0,len(x),max(1,len(x)//100))[:100]
+    y,x=np.where(m.h>1e-5); picks=indices(len(x))
     water=np.column_stack(((x[picks]+.5)*d,(y[picks]+.5)*d,(m.grid.bed+m.h)[y[picks],x[picks]]+.05))
     return Pathlines(m,air,'air'),Pathlines(m,water,'water')
 
@@ -48,7 +51,7 @@ def snapshot(m,path):
 def execute(c,seconds,out,db=None,frames=5):
     if not np.isfinite(seconds) or seconds<=0: raise ValueError('duration must be finite and positive')
     if type(frames) is not int or frames<2: raise ValueError('at least two output frames required')
-    m=model_from_config(c); initial=m.total_water_mass();air,water=seeds(m)
+    m=model_from_config(c); initial=m.total_water_mass();air,water=seeds(m,c.get('trajectory_seed_count',100))
     run_id=str(uuid.uuid4());out=Path(out)/run_id;out.mkdir(parents=True,exist_ok=False)
     steps=0; snapshot(m,out/f'frame_{0:0{max(3,len(str(frames-1)))}d}.npz')
     for i,target in enumerate(np.linspace(0,seconds,frames)[1:],1):
