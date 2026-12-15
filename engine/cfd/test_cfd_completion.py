@@ -85,3 +85,28 @@ def test_canopy_drag_reduces_air_energy():
     assert r['canopy_drag_rate_max_s_inv']>0
     assert sum(np.sum(a*a) for a in (m.u,m.v,m.w))<sum(np.sum(a*a) for a in (c.u,c.v,c.w))
     assert abs(m.divergence()).max()<1e-8
+
+
+def test_state_dependent_rain_sedimentation_conserves_mass():
+    b=np.zeros((4,5)); rain=np.full((5,4,5),.001);rain[:, :, 2:]=.004
+    m=Atmosphere(Grid(b,10,5,5),b,rain=rain,rain_fall_speed=None)
+    speed=m.terminal_rain_velocity()
+    assert np.all(speed[:,:,2:]>speed[:,:,:2].max())
+    assert np.isfinite(speed).all()
+    initial=m.ra*m.rain.sum()*m.grid.dz
+    deposit=m.sediment_rain(8.)
+    assert m.rain.min()>=0 and deposit.min()>=0
+    assert np.isclose(initial,m.ra*m.rain.sum()*m.grid.dz+deposit.sum(),rtol=1e-12,atol=1e-12)
+
+
+def test_prescribed_surface_rain_mass_accounting():
+    b=np.zeros((4,5))
+    m=Atmosphere(Grid(b,10,5,5),b,rain=.001,rain_fall_speed=None)
+    initial=m.total_water_mass()
+    rate=.002
+    mask=np.ones_like(b,dtype=bool)
+    m.prescribed_surface_precipitation=(rate,mask)
+    dt=min(.1,.8*m.stable_dt())
+    m.step(dt)
+    assert np.allclose(m.precipitation,rate)
+    assert np.isclose(m.total_water_mass()-initial,m.external_water_exchange_kg,rtol=1e-9,atol=1e-9)
