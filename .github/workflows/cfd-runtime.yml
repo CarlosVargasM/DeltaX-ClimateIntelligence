@@ -1,0 +1,78 @@
+name: Shared CFD simulation runtime
+on:
+  push:
+    branches: [main, dev/earth-dynamics]
+    paths:
+      - 'engine/cfd/**'
+      - '.github/workflows/cfd-runtime.yml'
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Simulated duration in seconds
+        type: number
+        default: 30
+      scenario_json:
+        description: Optional scenario JSON (no network retrieval)
+        type: string
+        default: ''
+  workflow_call:
+    inputs:
+      seconds:
+        type: number
+        default: 30
+      scenario_json:
+        type: string
+        default: ''
+permissions:
+  contents: read
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: CarlosVargasM/DeltaX-ClimateIntelligence
+          ref: ${{ github.repository == 'CarlosVargasM/DeltaX-ClimateIntelligence' && github.sha || 'dev/earth-dynamics' }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install runtime dependencies
+        run: python -m pip install -r engine/cfd/requirements.txt
+      - name: Verify original numerical regression suite
+        working-directory: engine/cfd
+        run: python -m pytest -q test_cfd_completion.py
+      - name: Execute integrated CFD and SQL registration
+        working-directory: engine/cfd
+        env:
+          CFD_SECONDS: ${{ inputs.seconds || 30 }}
+          CFD_SCENARIO: ${{ inputs.scenario_json }}
+        run: |
+          set -euo pipefail
+          export CFD_REVISION="$(git rev-parse HEAD)"
+          mkdir -p results
+          args=()
+          if [ -n "$CFD_SCENARIO" ]; then
+            printf '%s' "$CFD_SCENARIO" > /tmp/cfd-scenario.json
+            args+=(--scenario /tmp/cfd-scenario.json)
+          fi
+          python runtime.py --seconds "$CFD_SECONDS" --frames 5 --out results --db results/registry.sqlite "${args[@]}"
+          python - <<'PY'
+          import sqlite3, pathlib, hashlib
+          with sqlite3.connect('results/registry.sqlite') as c:
+              assert c.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+              rows=c.execute('SELECT run_id,relative_path,sha256,bytes FROM cfd_run_assets').fetchall()
+              assert len(rows)==6
+              assert c.execute('SELECT numerical_acceptance FROM cfd_runs').fetchone()[0]==1
+              for run,p,sha,size in rows:
+                  f=pathlib.Path('results')/run/p
+                  assert f.stat().st_size==size and hashlib.sha256(f.read_bytes()).hexdigest()==sha
+              print('CFD simulation and SQLite asset registry verified')
+          PY
+      - name: Retain simulation outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: deltax-cfd-run
+          path: engine/cfd/results/
+          retention-days: 14

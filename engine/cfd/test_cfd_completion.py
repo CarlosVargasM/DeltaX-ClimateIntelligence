@@ -1,0 +1,87 @@
+import numpy as np
+from engine import Coupled, Grid
+from atmosphere import Atmosphere
+from turbulence import diffuse
+
+
+def test_manufactured_periodic_diffusion():
+    # Exact discrete eigenmode of viscous diffusion, a transverse shear.
+    b=np.zeros((12,8)); g=Grid(b,1,1,5)
+    nu=.05; dt=.05; count=40
+    m=Coupled(g,b,smagorinsky=0,air_viscosity=nu,land_drag=0)
+    mode=np.sin(2*np.pi*np.arange(12)/12)
+    m.u[:]=mode[None,:,None]
+    for i in range(count): m.step(dt)
+    factor=(1-4*nu*dt*np.sin(np.pi/12)**2)**count
+    assert np.allclose(m.u,factor*mode[None,:,None],atol=1e-10)
+    assert abs(m.divergence()).max()<1e-10
+
+
+def test_turbulent_closure_dissipates_shear():
+    b=np.zeros((12,8)); g=Grid(b,1,1,5)
+    m=Coupled(g,b,smagorinsky=.17,air_viscosity=0,land_drag=0)
+    m.u[:]=np.sin(2*np.pi*np.arange(12)/12)[None,:,None]
+    before=np.sum(m.u**2);assert m.viscosity().max()>0
+    m.step(.05)
+    assert np.sum(m.u**2)<before
+    m.u[:]=1
+    assert m.viscosity().max()<1e-12
+
+
+def test_conservative_diffusion_and_no_wall_leak():
+    a=np.zeros((3,4,5));a[1,2,0]=1.;mask=np.ones(a.shape,bool)
+    b=diffuse(a,np.ones_like(a)*.1,mask,(1,1,1),.1,(False,False,False))
+    assert abs(b.sum()-1)<1e-12
+    assert b.min()>=0 and b[1,2,-1]==0
+
+
+def test_evaporation_mass_and_latent_energy():
+    b=np.zeros((6,8));g=Grid(b,10,10,5)
+    m=Atmosphere(g,np.ones_like(b),wind=(5.,0.),vapor=.001,surface_temperature=305.)
+    mass=m.total_water_mass();heat=np.sum(m.surface_temperature*m.surface_heat_capacity)
+    m.exchange_surface_moisture(30.)
+    evaporated=m.evaporation.sum()*30.
+    assert evaporated>0
+    assert abs(m.total_water_mass()-mass)<1e-7
+    assert abs(heat-np.sum(m.surface_temperature*m.surface_heat_capacity)-evaporated*2.5e6)<1e-4
+
+
+def test_closed_boundaries_conserve_and_do_not_wrap():
+    b=np.zeros((7,9));h=np.zeros_like(b);h[2:5,0:3]=.5
+    m=Coupled(Grid(b,10,5,5,(False,False)),h,wind=(2.,1.))
+    for i in range(12): m.step(min(.1,m.stable_dt()*.8))
+    assert not m.qx[:,-1].any() and not m.qy[-1,:].any()
+    assert not m.u[:,:,-1].any() and not m.v[:,-1,:].any()
+    assert abs(m.h.sum()-h.sum())<1e-10
+    assert m.h.min()>=-1e-12 and abs(m.divergence()).max()<1e-9
+
+
+def test_coupled_longer_scenario():
+    y,x=np.indices((14,18));b=6*np.exp(-((x-10)**2+(y-8)**2)/5.)
+    h=np.maximum(0,1-b);g=Grid(b,10,5,9)
+    T=np.full((9,14,18),291.);T[1:4,4:8,6:10]=297.
+    m=Atmosphere(g,h,wind=(5.,1.),temperature=T,vapor=.016,cloud=.002,
+                 surface_temperature=np.where(h>0,298.,305.))
+    mass=m.total_water_mass(); initial=m.aerosol.sum()
+    m.aerosol[4,4,4]=.001; initial=m.aerosol.sum()
+    for i in range(100): report=m.step(min(.2,.8*m.stable_dt()))
+    assert m.time>10
+    assert abs(m.total_water_mass()-mass)/mass<1e-10
+    assert abs(m.aerosol.sum()-initial)<1e-12
+    assert abs(m.divergence()).max()<1e-8 and m.h.min()>=-1e-12
+    assert report['eddy_viscosity_max_m2_s']>0
+    assert report['precipitation_kg_m2_s']>0
+    assert report['evaporation_kg_m2_s']>0
+    assert all(np.isfinite(v).all() for v in (m.u,m.v,m.w,m.pressure,m.temperature,m.h))
+
+
+def test_canopy_drag_reduces_air_energy():
+    b=np.zeros((6,8));g=Grid(b,10,5,5)
+    lad=np.zeros((5,6,8));lad[:2,1:5,2:6]=1.5
+    m=Coupled(g,b,wind=(5.,0.),land_drag=0,vegetation_lad=lad)
+    c=Coupled(g,b,wind=(5.,0.),land_drag=0)
+    for i in range(10):
+        r=m.step(.1);c.step(.1)
+    assert r['canopy_drag_rate_max_s_inv']>0
+    assert sum(np.sum(a*a) for a in (m.u,m.v,m.w))<sum(np.sum(a*a) for a in (c.u,c.v,c.w))
+    assert abs(m.divergence()).max()<1e-8
