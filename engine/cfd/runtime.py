@@ -29,7 +29,11 @@ def model_from_config(c):
     if wind.shape!=(2,) or not np.isfinite(wind).all(): raise ValueError('invalid wind')
     g=Grid(bed,dx,dz,nz,tuple(c.get('periodic',[False,False])))
     optional=('temperature','vapor','cloud','rain','aerosol','surface_temperature','vegetation_lad','land_drag','smagorinsky','manning','rain_fall_speed')
-    return Atmosphere(g,depth,wind=wind,**{k:c[k] for k in optional if k in c})
+    model=Atmosphere(g,depth,wind=wind,**{k:c[k] for k in optional if k in c})
+    if 'soil_column' in c:
+        from soil_column import SoilColumn
+        model.soil=SoilColumn(**c['soil_column'])
+    return model
 
 def seeds(m,count=100):
     d=m.grid.dx;dz=m.grid.dz
@@ -46,7 +50,8 @@ def snapshot(m,path):
     wet=m.h>1e-5
     water_u=np.divide((m.qx+np.roll(m.qx,1,1))/2,m.h,out=np.zeros_like(m.h),where=wet)
     water_v=np.divide((m.qy+np.roll(m.qy,1,0))/2,m.h,out=np.zeros_like(m.h),where=wet)
-    np.savez_compressed(path,time_s=m.time,dx_m=m.grid.dx,dz_m=m.grid.dz,bed_m=m.grid.bed,air_mask=m.mask,wind_velocity_m_s=np.stack(m.cell_velocity()),water_depth_m=m.h,water_velocity_m_s=np.stack((water_u,water_v)),pressure_perturbation_pa=m.pressure,temperature_K=m.temperature,vapor_kg_kg=m.vapor,cloud_kg_kg=m.cloud,rain_kg_kg=m.rain,rain_terminal_velocity_m_s=m.terminal_rain_velocity(),aerosol_kg_kg=m.aerosol,precipitation_mm_h=m.precipitation*3600,model_precipitation_mm_h=m.model_precipitation*3600,external_water_exchange_kg=m.external_water_exchange_kg,evaporation_kg_m2_s=m.evaporation,eddy_viscosity_m2_s=m.viscosity()-m.air_viscosity*m.mask,**diagnostics(m))
+    soil_fields={} if m.soil is None else dict(soil_water_fraction=m.soil.water_content(),soil_layer_thickness_m=m.soil.dz,soil_active=m.soil.active,soil_infiltration_m_s=m.soil.infiltration_m_s,soil_cumulative_infiltration_m=m.soil.cumulative_infiltration_m)
+    np.savez_compressed(path,time_s=m.time,dx_m=m.grid.dx,dz_m=m.grid.dz,bed_m=m.grid.bed,air_mask=m.mask,wind_velocity_m_s=np.stack(m.cell_velocity()),water_depth_m=m.h,water_velocity_m_s=np.stack((water_u,water_v)),pressure_perturbation_pa=m.pressure,temperature_K=m.temperature,vapor_kg_kg=m.vapor,cloud_kg_kg=m.cloud,rain_kg_kg=m.rain,rain_terminal_velocity_m_s=m.terminal_rain_velocity(),aerosol_kg_kg=m.aerosol,precipitation_mm_h=m.precipitation*3600,model_precipitation_mm_h=m.model_precipitation*3600,external_water_exchange_kg=m.external_water_exchange_kg,evaporation_kg_m2_s=m.evaporation,eddy_viscosity_m2_s=m.viscosity()-m.air_viscosity*m.mask,**diagnostics(m),**soil_fields)
 
 def execute(c,seconds,out,db=None,frames=5):
     if not np.isfinite(seconds) or seconds<=0: raise ValueError('duration must be finite and positive')
