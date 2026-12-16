@@ -1,5 +1,5 @@
 'use strict';
-import {queryNASA,monthlyReference} from './climate-engine.mjs';
+import {queryNASA,monthlyReference,climateSignal} from './climate-engine.mjs';
 const CLIMATE=true, S={"SLV":{"name":"El Salvador","site":"San Vicente","lat":13.64,"lon":-88.79,"color":"#ffb32c"},"PER":{"name":"Perú","site":"Chiclayo","lat":-6.77,"lon":-79.84,"color":"#4ad1dc"},"DOM":{"name":"Rep. Dominicana","site":"San Juan de la Maguana","lat":18.81,"lon":-71.23,"color":"#be9cff"},"PAN":{"name":"Panamá","site":"Chitré","lat":7.96,"lon":-80.43,"color":"#60da99"}}, M={"rain":["Precipitación","mm","sum"],"tmax":["Temperatura máxima media","°C","mean"],"tmin":["Temperatura mínima media","°C","mean"],"rh":["Humedad relativa","%","mean"],"wind":["Viento a 2 m","m/s","mean"],"solar":["Radiación solar","MJ/m²/día","mean"]}, ids=Object.keys(S), keys=Object.keys(M), $=id=>document.getElementById(id), F=Number.isFinite;
 let data={},state={},charts={},map=null,markers={},running=false,mapScope=null;
 const format=v=>F(v)?v.toLocaleString('es-CL',{maximumFractionDigits:1}):'—';
@@ -22,9 +22,9 @@ function init(){if(window.echarts){for(let id of ['mainchart','comparechart','he
 
 function attention(c,k,r){
  let v=r[k];if(!F(v))return null;
- if(CLIMATE){let month=Number(r.date.slice(5,7)),ref=reference(c,k,month);if(!F(ref))return null;let diff=v-ref;
- if(k==='rain'&&ref>=10&&(v<=ref*.5||v>=ref*1.5))return {level:'watch',msg:'Precipitación '+(v<ref?'inferior':'superior')+' en '+format(Math.abs(100*diff/ref))+' % a referencia mensual'};
- if((k==='tmax'||k==='tmin')&&Math.abs(diff)>=2)return {level:'watch',msg:'Anomalía térmica '+format(diff)+' °C'};
+ if(CLIMATE){const assessment=climateSignal(data[c]||[],k,r);if(!assessment)return null;let ref=assessment.mean,diff=assessment.delta;
+ if(k==='rain'&&ref>=10&&(v<=ref*.5||v>=ref*1.5))return {level:'watch',msg:'Precipitación '+(v<ref?'inferior':'superior')+' en '+format(Math.abs(100*diff/ref))+' % a referencia mensual independiente · n='+assessment.n};
+ if((k==='tmax'||k==='tmin')&&Math.abs(diff)>=2)return {level:'watch',msg:'Anomalía térmica '+format(diff)+' °C · referencia independiente n='+assessment.n};
  return null;}
  if(k==='rain'&&v>=20)return {level:'warning',msg:'Lluvia diaria ≥20 mm'};
  if(k==='tmax'&&v>=35)return {level:'warning',msg:'Máxima ≥35 °C'};
@@ -35,7 +35,7 @@ function attention(c,k,r){
 function attentionPanel(cs,k,mode){
  const entries=[];for(const c of cs)for(const r of windowRows(c)){let s=attention(c,k,r);if(s)entries.push({c,r,...s})}
  entries.sort((a,b)=>Number(b.level==='warning')-Number(a.level==='warning')||b.r.date.localeCompare(a.r.date));
- $('dxAlert').textContent=entries.length?S[entries[0].c].site+' · '+entries[0].r.date+' · '+entries[0].msg:(cs.some(c=>windowRows(c).some(r=>F(r[k])&&F(reference(c,k,Number(r.date.slice(5,7))))))?(['rain','tmax','tmin'].includes(k)?'Sin señales destacadas según criterio exploratorio.':'Variable sin criterio de alerta configurado.'):'Sin observaciones y referencia comparables para evaluar señales.');
+ $('dxAlert').textContent=entries.length?S[entries[0].c].site+' · '+entries[0].r.date+' · '+entries[0].msg:(cs.some(c=>windowRows(c).some(r=>climateSignal(data[c]||[],k,r)!==null))?(['rain','tmax','tmin'].includes(k)?'Sin señales destacadas según criterio exploratorio.':'Variable sin criterio de alerta configurado.'):'Sin observaciones y referencia comparables para evaluar señales.');
  const box=$('signals');if(entries.length){const block=document.createElement('div');for(const a of entries.slice(0,8)){const d=document.createElement('div');d.className='dx-signal dx-'+a.level;d.textContent=S[a.c].site+' · '+a.r.date+' · '+a.msg;block.append(d)}box.prepend(block)}
  if(['line','bar','area'].includes(mode)&&charts.mainchart){const option=charts.mainchart.getOption();charts.mainchart.setOption({series:option.series.map(s=>{let c=cs.find(c=>S[c].name===s.name);return c?{markPoint:{symbol:'diamond',symbolSize:13,label:{show:false},itemStyle:{color:'#ff826e'},data:entries.filter(a=>a.c===c).map(a=>({name:a.msg,coord:[a.r.date,a.r[k]],value:a.r[k]}))}}:{}})});}
  window.dxSync?.();
@@ -68,7 +68,7 @@ function render(){let k=$('metric').value,mode=$('mode').value,cs=scope(),unit=M
 async function refresh(){if(running)return;running=true;$('refresh').disabled=true;$('status').textContent='';let n=0;await Promise.all(ids.map(async c=>{try{await query(c);n++}catch(e){state[c]=(state[c]||'Sin datos')+' · '+e.message;console.warn('NASA '+c,e.message)}try{render()}catch(e){console.error('Render '+c,e)}}));$('status').textContent=n===4?'':'Datos no actualizados; revisar fuentes.';$('refresh').disabled=false;running=false}
 for(let k of keys){let o=document.createElement('option');o.value=k;o.textContent=M[k][0];$('metric').append(o)}
 for(let c of ids)restore(c);
-function syncMode(){let k=$('metric').value;if(!CLIMATE){let option=$('mode').querySelector('[value="accum"]');option.disabled=M[k][2]!=='sum';if(option.disabled&&$('mode').value==='accum')$('mode').value='line'}let idx=$('mode').querySelector('[value="indexed"]');idx.disabled=M[k][1]==='°C';if(idx.disabled&&$('mode').value==='indexed')$('mode').value='line'}
+function syncMode(){let k=$('metric').value;{let option=$('mode').querySelector('[value="accum"]');option.disabled=M[k][2]!=='sum';if(option.disabled&&$('mode').value==='accum')$('mode').value='line'}let idx=$('mode').querySelector('[value="indexed"]');idx.disabled=M[k][1]==='°C';if(idx.disabled&&$('mode').value==='indexed')$('mode').value='line'}
 for(let id of ['metric','country','window','mode'])$(id).onchange=()=>{syncMode();render()};$('refresh').onclick=refresh;
 $('export').onclick=()=>{let rows=[['pais','localidad','lat','lon','fecha',...keys,'fuente']];for(let c of scope())for(let r of windowRows(c))rows.push([S[c].name,S[c].site,S[c].lat,S[c].lon,r.date,...keys.map(k=>r[k]??''),state[c]||'']);let csv=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n'),u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='DeltaX-'+(CLIMATE?'Climate':'Forecast')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 try{init()}catch(e){console.warn('Inicialización visual',e.message)}syncMode();try{render()}catch(e){console.error('Render inicial',e)}refresh();
