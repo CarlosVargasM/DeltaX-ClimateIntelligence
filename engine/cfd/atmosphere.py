@@ -25,6 +25,7 @@ class Atmosphere(Coupled):
         self.prescribed_surface_precipitation=None
         self.external_water_exchange_kg=0.
         self.soil=None
+        self.reference_surface_pressure_pa=101325.
         self.tref=float(np.mean(self.temperature[self.mask]))
         # Optional finite-capacity surface thermal reservoir (J m^-2 K^-1).
         self.surface_temperature=None if surface_temperature is None else np.broadcast_to(np.asarray(surface_temperature,float),self.h.shape).copy()
@@ -53,7 +54,7 @@ class Atmosphere(Coupled):
         yy,xx=np.indices(self.h.shape); ix=(self.first,yy,xx)
         t=self.surface_temperature
         e=611.2*np.exp(17.67*(t-273.15)/(t-29.65))
-        p=101325*np.exp(-(self.first+.5)*self.grid.dz/8400.)
+        p=self.reference_surface_pressure_pa*np.exp(-(self.first+.5)*self.grid.dz/8400.)
         qs=.622*e/np.maximum(p-e,1.)
         vx,vy,_=self.cell_velocity(); speed=np.maximum(np.hypot(vx[ix],vy[ix]),.1)
         ca=self.ra*self.grid.dz; cs=self.surface_heat_capacity; latent=2.5e6
@@ -72,7 +73,7 @@ class Atmosphere(Coupled):
     def _saturation(self):
         # Hydrostatic background pressure, Tetens saturation vapor pressure.
         z=(np.arange(self.grid.nz)+.5)*self.grid.dz
-        p=101325*np.exp(-z[:,None,None]/8400.)
+        p=self.reference_surface_pressure_pa*np.exp(-z[:,None,None]/8400.)
         t=np.where(self.mask,self.temperature,273.15)
         e=611.2*np.exp(17.67*(t-273.15)/(t-29.65))
         return .622*e/np.maximum(p-e,1.)
