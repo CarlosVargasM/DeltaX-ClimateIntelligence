@@ -1,0 +1,7 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {climateSignal} from '../docs/climate-engine.mjs';import {evaluateDecisions} from '../docs/climate-decisions.mjs';import {summarize} from '../docs/modules/forecast/docs/ensemble.mjs';
+test('historical reference excludes evaluated year',()=>{const rows=Array.from({length:6},(_,i)=>({date:(2015+i)+'-01',rain:i===5?100:10}));const r=climateSignal(rows,'rain',rows[5]);assert.equal(r.n,5);assert.equal(r.mean,10);assert.equal(r.percent,900)});
+test('insufficient reference is unavailable',()=>assert.equal(climateSignal([{date:'2020-01',rain:10}],'rain',{date:'2020-01',rain:10}),null));
+test('ensemble quantiles preserve members',()=>{const r=summarize({daily:{time:['2026-12-17'],precipitation_sum_member01:[0],precipitation_sum_member02:[10]}},'precipitation_sum',5)[0];assert.equal(r.p50,5);assert.equal(r.exceedance,50)});
+test('risk without evidence rejected',()=>assert.ok(evaluateDecisions([{kind:'risk',source:'fixture',territory:'fixture',method:'WMO',frequency:4,severity:4}])[0].error));
+test('existing risk engine used with evidence',()=>assert.equal(evaluateDecisions([{kind:'risk',source:'fixture',territory:'fixture',method:'WMO',frequency:4,severity:4,frequencySource:'fixture',severitySource:'fixture'}])[0].result.level,'Actuar'));
+test('no records means no decisions',()=>assert.deepEqual(evaluateDecisions(null),[]));
