@@ -133,3 +133,34 @@ def test_coupled_soil_infiltration_mass_budget():
     m.step(min(.1,.8*m.stable_dt()))
     assert m.soil.cumulative_infiltration_m.sum()>0
     assert np.isclose(m.total_water_mass(),initial,rtol=1e-12)
+
+
+def test_temporal_near_surface_weather_preserves_perturbations_and_mass():
+    from weather_forcing import NearSurfaceWeather
+    b=np.zeros((4,5))
+    m=Atmosphere(Grid(b,10,5,5),b,wind=(2.,1.),temperature=293.,vapor=.01,surface_temperature=294.)
+    rows=[dict(time_s=0.,u10=2.,v10=1.,t2=293.,vapor2=.01,pressure=101000.,skin_temperature=294.),
+          dict(time_s=3600.,u10=4.,v10=2.,t2=295.,vapor2=.012,pressure=100800.,skin_temperature=296.)]
+    forcing=NearSurfaceWeather(m,rows,3600.)
+    initial=m.total_water_mass()
+    forcing.advance(1800.,1800.)
+    assert np.allclose(m.temperature[forcing.scalar_index],294.)
+    assert np.allclose(m.vapor[forcing.scalar_index],.011)
+    assert np.allclose(m.temperature[-1],293.)
+    assert np.allclose(m.surface_temperature,295.)
+    assert m.reference_surface_pressure_pa==100900.
+    assert np.isclose(m.total_water_mass()-initial,m.external_water_exchange_kg,rtol=1e-11)
+    assert abs(m.divergence()).max()<1e-8
+    forcing.advance(3600.,1800.)
+    assert np.allclose(m.temperature[forcing.scalar_index],295.)
+    assert np.allclose(m.vapor[forcing.scalar_index],.012)
+    assert np.isclose(m.total_water_mass()-initial,m.external_water_exchange_kg,rtol=1e-11)
+
+
+def test_temporal_weather_rejects_extrapolation():
+    from weather_forcing import NearSurfaceWeather
+    import pytest
+    b=np.zeros((4,5));m=Atmosphere(Grid(b,10,5,5),b)
+    row=dict(time_s=0.,u10=1.,v10=1.,t2=293.,vapor2=.01,pressure=101000.,skin_temperature=294.)
+    with pytest.raises(ValueError,match='cover requested duration'):
+        NearSurfaceWeather(m,[row,dict(row,time_s=3600.)],7200.)
