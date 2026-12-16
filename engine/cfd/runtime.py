@@ -51,12 +51,16 @@ def snapshot(m,path):
     water_u=np.divide((m.qx+np.roll(m.qx,1,1))/2,m.h,out=np.zeros_like(m.h),where=wet)
     water_v=np.divide((m.qy+np.roll(m.qy,1,0))/2,m.h,out=np.zeros_like(m.h),where=wet)
     soil_fields={} if m.soil is None else dict(soil_water_fraction=m.soil.water_content(),soil_layer_thickness_m=m.soil.dz,soil_active=m.soil.active,soil_infiltration_m_s=m.soil.infiltration_m_s,soil_cumulative_infiltration_m=m.soil.cumulative_infiltration_m)
-    np.savez_compressed(path,time_s=m.time,dx_m=m.grid.dx,dz_m=m.grid.dz,bed_m=m.grid.bed,air_mask=m.mask,wind_velocity_m_s=np.stack(m.cell_velocity()),water_depth_m=m.h,water_velocity_m_s=np.stack((water_u,water_v)),pressure_perturbation_pa=m.pressure,temperature_K=m.temperature,vapor_kg_kg=m.vapor,cloud_kg_kg=m.cloud,rain_kg_kg=m.rain,rain_terminal_velocity_m_s=m.terminal_rain_velocity(),aerosol_kg_kg=m.aerosol,precipitation_mm_h=m.precipitation*3600,model_precipitation_mm_h=m.model_precipitation*3600,external_water_exchange_kg=m.external_water_exchange_kg,evaporation_kg_m2_s=m.evaporation,eddy_viscosity_m2_s=m.viscosity()-m.air_viscosity*m.mask,**diagnostics(m),**soil_fields)
+    np.savez_compressed(path,time_s=m.time,dx_m=m.grid.dx,dz_m=m.grid.dz,bed_m=m.grid.bed,air_mask=m.mask,wind_velocity_m_s=np.stack(m.cell_velocity()),water_depth_m=m.h,water_velocity_m_s=np.stack((water_u,water_v)),pressure_perturbation_pa=m.pressure,temperature_K=m.temperature,vapor_kg_kg=m.vapor,cloud_kg_kg=m.cloud,rain_kg_kg=m.rain,rain_terminal_velocity_m_s=m.terminal_rain_velocity(),aerosol_kg_kg=m.aerosol,precipitation_mm_h=m.precipitation*3600,model_precipitation_mm_h=m.model_precipitation*3600,external_water_exchange_kg=m.external_water_exchange_kg,reference_surface_pressure_pa=m.reference_surface_pressure_pa,evaporation_kg_m2_s=m.evaporation,eddy_viscosity_m2_s=m.viscosity()-m.air_viscosity*m.mask,**diagnostics(m),**soil_fields)
 
 def execute(c,seconds,out,db=None,frames=5):
     if not np.isfinite(seconds) or seconds<=0: raise ValueError('duration must be finite and positive')
     if type(frames) is not int or frames<2: raise ValueError('at least two output frames required')
     m=model_from_config(c); initial=m.total_water_mass();air,water=seeds(m,c.get('trajectory_seed_count',100))
+    near_weather=None
+    if 'near_surface_weather' in c:
+        from weather_forcing import NearSurfaceWeather
+        near_weather=NearSurfaceWeather(m,c['near_surface_weather'],seconds)
     forcing=c.get('surface_weather_forcing')
     forcing_index=0
     if forcing is not None:
@@ -77,7 +81,9 @@ def execute(c,seconds,out,db=None,frames=5):
                 dt=min(dt,row['end_s']-m.time)
                 m.prescribed_surface_precipitation=(row['precipitation_kg_m2_s'],observed_mask)
             if not np.isfinite(dt) or dt<=0 or m.time+dt<=m.time:raise RuntimeError('time integration cannot advance')
-            m.step(dt);air.advance(m);water.advance(m);steps+=1
+            m.step(dt)
+            if near_weather is not None:near_weather.advance(m.time,dt)
+            air.advance(m);water.advance(m);steps+=1
         snapshot(m,out/f'frame_{i:0{max(3,len(str(frames-1)))}d}.npz')
     np.savez_compressed(out/'pathlines.npz',time_s=np.array([v[0] for v in air.history]),air_xyz_m=np.array([v[1] for v in air.history]),water_xyz_m=np.array([v[1] for v in water.history]))
     fields=(m.u,m.v,m.w,m.h,m.pressure,m.temperature,m.vapor,m.cloud,m.rain,m.aerosol)
