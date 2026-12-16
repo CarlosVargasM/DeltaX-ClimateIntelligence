@@ -29,3 +29,6 @@ export async function queryNASA(site,{start='20150101',end='20251231',fetcher=fe
 }
 export function quantile(values,p){if(!F(p)||p<0||p>1)throw Error('Cuantil inválido');const a=values.filter(F).sort((x,y)=>x-y);if(!a.length)return null;const index=(a.length-1)*p,lo=Math.floor(index),hi=Math.ceil(index);return a[lo]+(a[hi]-a[lo])*(index-lo)}
 export function monthlyReference(rows,k,month,{start=2015,end=2024,min=5}={}){const a=rows.filter(r=>Number(r.date.slice(0,4))>=start&&Number(r.date.slice(0,4))<=end&&Number(r.date.slice(5,7))===month&&F(r[k])).map(r=>r[k]);if(a.length<min)return null;return {n:a.length,mean:aggregate(a,'mean'),p10:quantile(a,.1),p50:quantile(a,.5),p90:quantile(a,.9)}}
+
+// Historical empirical scenarios, not a forecast. Exclude the evaluated year.
+export function climateSignal(rows,k,row){if(!row||!F(row[k])||!/^\d{4}-\d{2}$/.test(row.date))return null;const ref=monthlyReference(rows.filter(r=>r.date.slice(0,4)!==row.date.slice(0,4)),k,Number(row.date.slice(5,7)));if(!ref)return null;const delta=row[k]-ref.mean;return {...ref,delta,percent:ref.mean>0&&k==='rain'?100*delta/ref.mean:null,position:row[k]<ref.p10?'below-p10':row[k]>ref.p90?'above-p90':'within-range'}}
