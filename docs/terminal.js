@@ -9,7 +9,7 @@ function toMonthly(rows){const groups={};for(let r of rows)(groups[r.date.slice(
 function cache(c,rows){try{localStorage.setItem('dx-'+CLIMATE+'-'+c,JSON.stringify({rows,at:new Date().toISOString()}))}catch{}}
 function restore(c){try{const x=JSON.parse(localStorage.getItem('dx-'+CLIMATE+'-'+c));if(Array.isArray(x?.rows)&&x.rows.length){data[c]=x.rows;state[c]='Copia local '+x.at;}}catch{}}
 function num(v){return F(v)&&v>-900?v:null}
-async function query(c){const r=await queryNASA(S[c]);data[c]=r.rows;state[c]='NASA POWER · '+r.retrievedAt;cache(c,r.rows)}
+async function query(c){const r=await queryNASA(S[c]);data[c]=r.rows;state[c]='NASA POWER · '+r.retrievedAt+' · Radiación: '+r.solarStatus;cache(c,r.rows)}
 function scope(){return $('country').value==='ALL'?ids:[$('country').value]}
 function windowRows(c){let a=data[c]||[],w=$('window').value;return w==='all'?a:CLIMATE?a.slice(-Number(w)):a.slice(0,Number(w))}
 function reference(c,k,month){return monthlyReference(data[c]||[],k,month)?.mean??null}

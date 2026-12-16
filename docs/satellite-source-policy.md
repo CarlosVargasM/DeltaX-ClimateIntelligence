@@ -1,0 +1,2 @@
+# Satellite source policy
+NASA POWER meteorology (MERRA-2/GEOS assimilation models) and NOAA GFS numerical weather models remain independently available. Satellite-derived NASA POWER solar radiation is retrieved only from the authorized EarthEngine archive, via DELTAX_EARTHENGINE_API. Unavailable archived solar data is shown as missing; it is not replaced by model values or direct provider requests. The exact satellite product and source lineage are preserved.
