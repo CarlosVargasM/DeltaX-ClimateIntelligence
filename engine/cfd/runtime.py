@@ -22,7 +22,10 @@ def model_from_config(c):
         raise ValueError('scenario_id and valid kind required')
     bed=np.asarray(c['bed'],float);depth=np.asarray(c['depth'],float)
     nz=c['nz']; dx=float(c['dx']);dz=float(c['dz'])
-    if type(nz) is not int or not np.isfinite([dx,dz]).all() or min(dx,dz)<=0 or bed.ndim!=2 or not 3<=nz<=64 or bed.size*nz>100000:
+    large=os.environ.get('CFD_PRESSURE_SOLVER')=='amg'
+    max_cells=2000000 if large else 100000
+    max_nz=256 if large else 64
+    if type(nz) is not int or not np.isfinite([dx,dz]).all() or min(dx,dz)<=0 or bed.ndim!=2 or not 3<=nz<=max_nz or bed.size*nz>max_cells:
         raise ValueError('grid invalid or exceeds batch resource limit')
     wind=np.asarray(c.get('wind',[0,0]),float)
     if wind.shape!=(2,) or not np.isfinite(wind).all(): raise ValueError('invalid wind')
@@ -44,16 +47,20 @@ def snapshot(m,path):
     water_v=np.divide((m.qy+np.roll(m.qy,1,0))/2,m.h,out=np.zeros_like(m.h),where=wet)
     np.savez_compressed(path,time_s=m.time,dx_m=m.grid.dx,dz_m=m.grid.dz,bed_m=m.grid.bed,air_mask=m.mask,wind_velocity_m_s=np.stack(m.cell_velocity()),water_depth_m=m.h,water_velocity_m_s=np.stack((water_u,water_v)),pressure_perturbation_pa=m.pressure,temperature_K=m.temperature,vapor_kg_kg=m.vapor,cloud_kg_kg=m.cloud,rain_kg_kg=m.rain,aerosol_kg_kg=m.aerosol,precipitation_mm_h=m.precipitation*3600,evaporation_kg_m2_s=m.evaporation,eddy_viscosity_m2_s=m.viscosity()-m.air_viscosity*m.mask,**diagnostics(m))
 
-def execute(c,seconds,out,db=None,frames=5):
-    if not np.isfinite(seconds) or not 0<seconds<=300 or not 2<=frames<=31: raise ValueError('duration/frames out of bounds')
+def execute(c,seconds,out,db=None,frames=None):
+    if not np.isfinite(seconds) or not 0<seconds<=300 or (frames is not None and (type(frames) is not int or frames<2)): raise ValueError('duration/frames out of bounds')
     m=model_from_config(c); initial=m.total_water_mass();air,water=seeds(m)
     run_id=str(uuid.uuid4());out=Path(out)/run_id;out.mkdir(parents=True,exist_ok=False)
-    steps=0; snapshot(m,out/'frame_000.npz')
-    for i,target in enumerate(np.linspace(0,seconds,frames)[1:],1):
-        while target-m.time>1e-9:
-            if steps>=50000: raise RuntimeError('step budget exceeded')
-            m.step(min(.2,.8*m.stable_dt(),target-m.time));air.advance(m);water.advance(m);steps+=1
-        snapshot(m,out/f'frame_{i:03d}.npz')
+    steps=0; snapshot(m,out/'frame_000000000.npz')
+    if frames is None:
+        while seconds-m.time>1e-9:
+            m.step(min(.2,.8*m.stable_dt(),seconds-m.time));air.advance(m);water.advance(m);steps+=1
+            snapshot(m,out/f'frame_{steps:09d}.npz')
+    else:
+        for i,target in enumerate(np.linspace(0,seconds,frames)[1:],1):
+            while target-m.time>1e-9:
+                m.step(min(.2,.8*m.stable_dt(),target-m.time));air.advance(m);water.advance(m);steps+=1
+            snapshot(m,out/f'frame_{i:09d}.npz')
     np.savez_compressed(out/'pathlines.npz',time_s=np.array([v[0] for v in air.history]),air_xyz_m=np.array([v[1] for v in air.history]),water_xyz_m=np.array([v[1] for v in water.history]))
     fields=(m.u,m.v,m.w,m.h,m.pressure,m.temperature,m.vapor,m.cloud,m.rain,m.aerosol)
     report=dict(steps=steps,simulated_seconds=m.time,water_mass_relative_error=abs(m.total_water_mass()-initial)/max(initial,1.),max_divergence_s_inv=float(np.max(np.abs(m.divergence()))),min_depth_m=float(m.h.min()),all_fields_finite=all(np.isfinite(f).all() for f in fields))
@@ -70,6 +77,6 @@ def execute(c,seconds,out,db=None,frames=5):
     return manifest
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--scenario',type=Path);p.add_argument('--seconds',type=float,default=30.);p.add_argument('--frames',type=int,default=5);p.add_argument('--out',type=Path,required=True);p.add_argument('--db',type=Path);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--scenario',type=Path);p.add_argument('--seconds',type=float,default=30.);p.add_argument('--frames',type=int,default=None);p.add_argument('--out',type=Path,required=True);p.add_argument('--db',type=Path);a=p.parse_args()
     c=json.loads(a.scenario.read_text()) if a.scenario else default_scenario()
     r=execute(c,a.seconds,a.out,a.db,a.frames);print(json.dumps(r,indent=2));raise SystemExit(0 if r['diagnostics']['numerical_acceptance'] else 1)
