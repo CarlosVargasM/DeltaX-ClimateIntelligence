@@ -1,0 +1,26 @@
+name: Climate integration offline
+on:
+  push:
+    paths:
+      - docs/climate-engine.mjs
+      - docs/climate-decisions*.mjs
+      - docs/forecast-summary.mjs
+      - docs/terminal.js
+      - tests/climate-integration.test.mjs
+      - .github/workflows/climate-integration.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/climate-integration.test.mjs
+      - run: |
+          node --input-type=module --check < docs/terminal.js
+          node --check docs/forecast-summary.mjs
+          node --check docs/climate-decisions-ui.mjs
