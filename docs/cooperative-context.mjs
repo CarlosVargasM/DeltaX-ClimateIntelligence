@@ -4,7 +4,8 @@ export const GEOMETRY_URL=MASTER_URL.replace("DeltaX-Master-Cooperatives.json","
 export async function loadMaster(fetcher=fetch){
   const response=await fetcher(MASTER_URL,{cache:"no-store"});
   if(!response.ok)throw new Error("HTTP "+response.status);
-  const rows=await response.json();
+  const raw=await response.json();
+  const rows=Array.isArray(raw)?raw.filter(r=>r?.country==="SV"):raw;
   const expected=new Set(Array.from({length:25},(_,i)=>"SV-"+String(i+1).padStart(2,"0")));
   if(!Array.isArray(rows)||rows.length!==25||!rows.every(r=>r&&typeof r.name==="string"&&expected.delete(r.id)))throw new Error("Invalid master");
   const gr=await fetcher(GEOMETRY_URL,{cache:"no-store"});
