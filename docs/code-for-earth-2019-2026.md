@@ -1,10 +1,10 @@
-# Code for Earth · evaluación 2019–2026 (20-12-2026)
+# Code for Earth · evaluación 2018–2026 (20-12-2026)
 
 Ámbito: SV, PE, DO, PA. No se crean repositorios; no se descargan imágenes ni se cambia MRV. Mantener máximo 90 días en las nuevas consultas/series. Los proyectos son experimentales; no se declara validación territorial ni equivalencia con código upstream. Las pruebas sintéticas sólo validan la lógica de software.
 
 | Año | Proyecto y evidencia primaria | Destino consolidado | Decisión |
 |---|---|---|---|
-| 2026 | [GeoBridge](https://github.com/ECMWFCode4Earth/GeoBridge) (MIT, PyPI 0.1.16 alfa) | EarthEngine | Adaptador opcional de descubrimiento, sólo metadatos; dependencia fijada; prueba con doble, instalación real pendiente. |
+| 2026 | [GeoBridge](https://github.com/ECMWFCode4Earth/GeoBridge) (MIT, PyPI 0.1.16 alfa) | EarthEngine | Adaptador opcional de descubrimiento, sólo metadatos; dependencia fijada; prueba con doble, instalación real intentada y no disponible en el índice del entorno. |
 | 2026 | [TriHydrA](https://codeforearth.ecmwf.int/project/trihydra/) | NaturalResources | QC diario propio inicial; no replica las tres capas ni asigna causalidad; falta código/licencia y validación de cuenca. |
 | 2026 | [Atlantis](https://codeforearth.ecmwf.int/project/project-atlantis/) | EarthEngine / NaturalResources / ClimateIntelligence | Pendiente revisar código, licencia, datos numéricos y cobertura; no descargar rasters. |
 | 2026 | [Tabula Caloris / Pyroscope](https://codeforearth.ecmwf.int/project/tabula-caloris/) | ClimateIntelligence Risk / EarlyWarning, Satellite | Agrupamiento espaciotemporal independiente de puntos térmicos; no reemplaza motor upstream, ni pronostica la propagación. |
@@ -19,6 +19,14 @@
 | 2024 | [SunVizor](https://eu-space.europa.eu/news/observer-how-code-earth-turns-open-source-collaboration-tools-earth-system-science) | ClimateIntelligence | Comparar metodología con radiación existente; no añadir fuente duplicada. |
 | 2023 | [Sketchbook Earth](https://codeforearth.ecmwf.int/project/sketchbook-earth-illustrated-climate-chronicles-2023/) | ClimateIntelligence | Anomalías, evaluar contra motor actual y periodo de referencia; no descargar nuevos históricos. |
 | 2023 | [Atmospheric Explorer](https://github.com/ECMWFCode4Earth/atmospheric-explorer) | MRV / EarthEngine | Candidato de exploración de flujos CAMS; no sustituye MRV ni estima captura por finca. |
+| 2022 | [Ibicus](https://github.com/ecmwf-projects/ibicus) (Apache-2.0) | ClimateIntelligence | Prioridad alta: corrección de sesgo de modelos climáticos y evaluación multivariable. Calibración independiente con series de referencia suficientes; no ajustar con sólo 90 días ni activar sin evidencia. |
+| 2022 | [CW4Floods](https://www.ecmwf.int/en/about/media-centre/science-blog/2022/ecmwf-summer-weather-code-2022) | NaturalResources | Validación hidrológica con observaciones ciudadanas CrowdWater. No fuente nueva hasta verificar cobertura y calidad. |
+| 2022 | [Wildfire emission explorer](https://www.ecmwf.int/en/about/media-centre/science-blog/2022/ecmwf-summer-weather-code-2022) | ClimateIntelligence / MRV | Evaluación de emisiones de incendios; reutilizar CAMS si está disponible, no contabilizar emisiones como captura evitada directamente. |
+| 2021 | [ML4Land](https://www.ecmwf.int/en/about/media-centre/science-blog/2021/ecmwf-summer-weather-code-2021) | EarthEngine / ClimateIntelligence | Predicción regional de temperatura superficial; evaluar contra datos Landsat existentes. |
+| 2021 | [AQ bias correction](https://www.ecmwf.int/en/about/media-centre/science-blog/2021/ecmwf-summer-weather-code-2021) | ClimateIntelligence | Antecedente de AIr-wise: no duplicar correctores de sesgo. |
+| 2020 | [DeepGEFF](https://www.ecmwf.int/en/about/media-centre/science-blog/2020/ecmwf-summer-weather-code-driver-innovation) | ClimateIntelligence | Aprendizaje profundo para peligro de incendio; comparar con Fire Front Radar antes de incorporar. |
+| 2020 | [UNSEEN-Open](https://www.ecmwf.int/en/about/media-centre/science-blog/2020/ecmwf-summer-weather-code-driver-innovation) | ClimateIntelligence / Risk | Evaluar extremos infrecuentes con ensembles; no descargar históricos adicionales sin autorización. |
+| 2018 | [ecPoint-PyCal](https://www.ecmwf.int/en/newsletter/157/news/ecmwfs-summer-weather-code) | Meteorology / ClimateIntelligence | Calibración de lluvia a escala puntual; contrastar con estaciones NOAA/IMHPA y métodos actuales antes de cambiar el motor. |
 | 2019 | [ML Flood](https://github.com/ECMWFCode4Earth/ml_flood) (MIT) | ClimateIntelligence / NaturalResources | Evaluar modelo frente a Atlantis, no reusar pesos sin validación. |
 | 2019 | [ML Drought](https://github.com/ECMWFCode4Earth/ml_drought) | ClimateIntelligence / FoodSecurity | Proyecto migrado; verificar mantenimiento y licencia antes de importar. |
 
@@ -29,3 +37,8 @@ Revisión selectiva histórica, no inventario exhaustivo de todas las ediciones 
 En ClimateIntelligence: `python -m unittest test_codeforearth_screening -v` y `python codeforearth_screening.py {verification,compound,grid,fire} input.json`. Entradas numéricas ya alineadas, sin fuentes nuevas. Los umbrales son parámetros de cribado, no valores calibrados.
 En NaturalResources: `python -m unittest test_streamflow_qc -v` y `python streamflow_qc.py input.json`. Caudal en m³/s, lluvia en mm, fecha diaria. No se imputan faltantes.
 En EarthEngine: `python -m unittest test_copernicus_discovery -v`; instalar opcionalmente `requirements-geobridge.txt`, después `python -m engine.copernicus_discovery temperature --service c3s`. Catálogo local de GeoBridge, no descarga ni autenticación. El catálogo no comprueba disponibilidad de datos.
+
+## Evidencia de cambios iniciales
+- NaturalResources: 3 pruebas unitarias de cribado, [CI exitosa](https://github.com/CarlosVargasM/DeltaX-NaturalResources/actions/runs/50645329481).
+- ClimateIntelligence: 4 pruebas unitarias de cribado, [CI exitosa](https://github.com/CarlosVargasM/DeltaX-ClimateIntelligence/actions/runs/50645326025).
+- EarthEngine: 2 pruebas del adaptador con doble, [CI exitosa](https://github.com/CarlosVargasM/DeltaX-EarthEngine/actions/runs/50645323843). El intento de instalación de GeoBridge 0.1.16 en el entorno no encontró una distribución disponible; no se ha ejecutado su paquete real.
