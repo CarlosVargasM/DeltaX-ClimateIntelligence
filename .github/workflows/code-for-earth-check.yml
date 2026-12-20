@@ -7,6 +7,7 @@ on:
       - 'test_ibicus_benchmark.py'
       - 'requirements-ibicus.lock'
       - 'upstream_numeric_benchmark.py'
+      - 'upstream_climate_calibration.py'
       - 'upstream_pyroscope_benchmark.cjs'
       - '.github/workflows/code-for-earth-check.yml'
   workflow_dispatch:
@@ -84,3 +85,31 @@ jobs:
         run: node upstream_pyroscope_benchmark.cjs "$RUNNER_TEMP/codeforearth-upstream"
       - name: Execute ML Flood original metrics and vAirify unit audit
         run: python upstream_numeric_benchmark.py "$RUNNER_TEMP/codeforearth-upstream"
+
+  upstream-climate-calibration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fetch verified original text source only
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/c4e-methods"
+          mkdir -p "$root"
+          fetch_source() {
+            mkdir -p "$(dirname "$root/$2")"
+            curl --fail --silent --show-error --location --retry 3 "https://raw.githubusercontent.com/$1" -o "$root/$2"
+            test "$(git hash-object "$root/$2")" = "$3"
+          }
+          fetch_source 'ecmwf/ecpoint-calibrate/989c7b2b1ee7c648e13163f7455389edd526f9e4/core/postprocessors/ks_test.py' 'ecpoint_ks.py' '47dc4faa18462efa7b405edc688e9ae3a4c03c89'
+          fetch_source 'ECMWFCode4Earth/UNSEEN-open/115ec95f1a3c736e414e9d86cbcc464c6586672d/src/preprocess.py' 'unseen_original/preprocess.py' '14228742bf558d023391ad9e56aba6307854c9f6'
+          fetch_source 'ECMWFCode4Earth/UNSEEN-open/115ec95f1a3c736e414e9d86cbcc464c6586672d/src/cdsretrieve.py' 'unseen_original/cdsretrieve.py' 'cd94c5dd58dcfe588a0ddd1ee9d667511db922b8'
+      - name: Install numerical dependencies
+        run: python -m pip install numpy==1.26.4 pandas==2.2.3 xarray==2024.11.0 scipy==1.14.1 matplotlib==3.9.2 cdsapi==0.6.1
+      - name: Run original numeric component benchmarks
+        run: python upstream_climate_calibration.py "$RUNNER_TEMP/c4e-methods"
