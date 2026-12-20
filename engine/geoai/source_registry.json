@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "territorial_scope": ["SLV", "PER", "DOM", "PAN"],
+  "no_duplicate_acquisition": true,
+  "sources": [
+    {"id":"eurocrops-v2","publisher":"European Commission JRC","url":"https://doi.org/10.2905/b9fb9e67-78a9-4327-9d59-39a928d812d3","role":"external_benchmark_only","coverage":"European Union declared agricultural parcels","use":"taxonomy and transfer evaluation, never local observations","status":"registered_not_acquired"},
+    {"id":"dwd-cdc","publisher":"Deutscher Wetterdienst","url":"https://opendata.dwd.de/climate_environment/CDC/","role":"external_benchmark_only","coverage":"German station observations for this validation","use":"surface heat validation reference; not local weather","status":"registered_not_acquired"},
+    {"id":"osm-rural","publisher":"OpenStreetMap contributors","url":"https://download.geofabrik.de/","license":"ODbL","role":"gap_fill_candidate","coverage":"SLV PER DOM PAN","use":"rural routes only for verified gaps in official sources; deduplicate by matched road geometry, never overwrite official data","status":"registered_not_acquired"},
+    {"id":"geoai-candidates","publisher":"DeltaX","role":"experimental_methods","models":["unet","random_forest","xgboost","temporal_cnn"],"status":"not_validated"}
+  ]
+}
