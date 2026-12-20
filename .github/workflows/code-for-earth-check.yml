@@ -6,6 +6,8 @@ on:
       - 'ibicus_benchmark.py'
       - 'test_ibicus_benchmark.py'
       - 'requirements-ibicus.lock'
+      - 'upstream_numeric_benchmark.py'
+      - 'upstream_pyroscope_benchmark.cjs'
       - '.github/workflows/code-for-earth-check.yml'
   workflow_dispatch:
 permissions:
@@ -46,3 +48,39 @@ jobs:
           assert abs(r['results'][1]['raw']['mae_K']-5)<1e-8
           assert abs(r['results'][1]['corrected']['mae_K']-2)<1e-8
           PY
+
+  upstream-numeric-methods:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch only pinned upstream source files
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/codeforearth-upstream"
+          mkdir -p "$root"
+          fetch_source() {
+            mkdir -p "$(dirname "$root/$2")"
+            curl --fail --silent --show-error --location --retry 3 "https://raw.githubusercontent.com/$1" -o "$root/$2"
+            test "$(git hash-object "$root/$2")" = "$3"
+          }
+          fetch_source 'filippi/pyroscope/b28664457303e053ec4f0ca1330df3d30b810574/event-metrics.js' 'pyroscope/event-metrics.js' '7ef89620f868285a9e51f1cd5e4e0d469abffd76'
+          fetch_source 'filippi/pyroscope/b28664457303e053ec4f0ca1330df3d30b810574/analysis-core.js' 'pyroscope/analysis-core.js' 'ed00b3a5767deadd73ce607f7398c8574c9a63dc'
+          fetch_source 'filippi/pyroscope/b28664457303e053ec4f0ca1330df3d30b810574/vendor/stats/h3-js.umd.js' 'pyroscope/vendor/stats/h3-js.umd.js' '4d863395807385f5db934017b462c819346a5218'
+          fetch_source 'ECMWFCode4Earth/ml_flood/56b63d90c2c6b066e0d077b78c6b96d5ddac06d6/python/misc/verification.py' 'ml_flood/verification.py' 'c5c09418e3931ff542218013fc6fc6fb2c07c791'
+          fetch_source 'ECMWFCode4Earth/vAirify/5a8f534f7a4f8a0bfb3f714e0bdfc466f554501a/air-quality-backend/etl/src/common/unit_converter.py' 'vairify/etl/src/common/unit_converter.py' '6097169e2a01cb6c290445bcf34ccb7312951369'
+          fetch_source 'ECMWFCode4Earth/vAirify/5a8f534f7a4f8a0bfb3f714e0bdfc466f554501a/air-quality-backend/shared/src/aqi/pollutant_type.py' 'vairify/shared/src/aqi/pollutant_type.py' '35eb5ba9625d7dae1458c47df93ff65e442e5965'
+      - name: Install numerical dependencies
+        run: python -m pip install numpy==1.26.4 pandas==2.2.3 xarray==2024.11.0
+      - name: Execute Pyroscope original numerical modules
+        run: node upstream_pyroscope_benchmark.cjs "$RUNNER_TEMP/codeforearth-upstream"
+      - name: Execute ML Flood original metrics and vAirify unit audit
+        run: python upstream_numeric_benchmark.py "$RUNNER_TEMP/codeforearth-upstream"
