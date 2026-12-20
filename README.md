@@ -22,3 +22,6 @@ Un rango invertido por mes produce `ValueError`. Una misma semilla conserva los
 valores de los meses compartidos entre consultas con rangos distintos.
 
 Para ejecutar las pruebas locales, usa `python3 -m unittest discover -v`.
+
+## Code for Earth · evaluación y cribado experimental
+[Metodología, pruebas y limitaciones](docs/code-for-earth-2019-2026.md).
