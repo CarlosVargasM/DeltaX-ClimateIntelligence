@@ -4,14 +4,20 @@
 
 | Año | Proyecto y evidencia primaria | Destino consolidado | Decisión |
 |---|---|---|---|
-| 2026 | [GeoBridge](https://github.com/ECMWFCode4Earth/GeoBridge) (MIT, PyPI 0.1.16 alfa) | EarthEngine | Adaptador opcional de descubrimiento, sólo metadatos; dependencia fijada; prueba con doble, instalación real intentada y no disponible en el índice del entorno. |
-| 2026 | [TriHydrA](https://codeforearth.ecmwf.int/project/trihydra/) | NaturalResources | QC diario propio inicial; no replica las tres capas ni asigna causalidad; falta código/licencia y validación de cuenca. |
+| 2026 | [GeoBridge](https://github.com/ECMWFCode4Earth/GeoBridge) (MIT, PyPI 0.1.16 alfa) | EarthEngine | Adaptador opcional de descubrimiento, sólo metadatos; dependencia fijada; rueda original verificada e instalada en GitHub Actions; 44 datasets C3S para consulta temperature. |
+| 2026 | [TriHydrA](https://codeforearth.ecmwf.int/project/trihydra/) | NaturalResources | QC diario propio inicial y adaptador de [TriHydrA upstream 0.5.2, Apache-2.0, commit fijo](https://github.com/tara-nnum/TriHydrA/tree/5742ea09bdc457c51930a01e674a2cfec7be9382) para Layer 1; Layer 2/3 y validación de cuenca pendientes. |
 | 2026 | [Atlantis](https://codeforearth.ecmwf.int/project/project-atlantis/) | EarthEngine / NaturalResources / ClimateIntelligence | Pendiente revisar código, licencia, datos numéricos y cobertura; no descargar rasters. |
 | 2026 | [Tabula Caloris / Pyroscope](https://codeforearth.ecmwf.int/project/tabula-caloris/) | ClimateIntelligence Risk / EarlyWarning, Satellite | Agrupamiento espaciotemporal independiente de puntos térmicos; no reemplaza motor upstream, ni pronostica la propagación. |
 | 2026 | [AtmoLens](https://atmosphere.copernicus.eu/code-earth-2026-developing-new-tools-air-quality-and-wildfire-monitoring) | ClimateIntelligence / Meteorology / Territory3D | Cribado de celdas conectadas inicial, umbral proporcionado; falta seguimiento de penachos y validación. |
 | 2026 | [AIr-wise](https://codeforearth.ecmwf.int/project/air-wise/) | ClimateIntelligence Forecast | Error, sesgo y RMSE de pares; no corrige ni produce probabilidades AQI hasta calibración. |
 | 2026 | [CausaLCEI](https://codeforearth.ecmwf.int/project/causalcei/) | ClimateIntelligence Risk | Cribado de co-ocurrencia multivariable; no CEI entrenado ni causalidad; adaptar y calibrar a agricultura. |
 | 2026 | [PowerClimate Vision](https://climate.copernicus.eu/code-earth-2026-exploring-innovative-solutions-through-climate-data) | ClimateIntelligence | Excluir base PECD europea, considerar método de escenarios; no incorporar fuente fuera de alcance. |
+| 2026 | [CLAM](https://github.com/ECMWFCode4Earth/Challenges_2026) | Meteorology / ClimateIntelligence | Evaluar WRF/WPS local; no duplicar CFD ni reemplazar fuentes NOAA/IMHPA. |
+| 2026 | [Mvula](https://github.com/ECMWFCode4Earth/Challenges_2026) | ClimateIntelligence Forecast | Evaluar compresión de AIFS para dispositivos; pendiente código, licencia, error y recursos. |
+| 2026 | [Weather to Grid](https://github.com/ECMWFCode4Earth/Challenges_2026) | ClimateIntelligence | Pronóstico subseasonal relacionado con energía; excluir entrenamiento no transferible. |
+| 2026 | [VAE toolbox](https://codeforearth.ecmwf.int/projects/) | ClimateIntelligence | Revisión técnica pendiente; no incorporar por nombre solamente. |
+| 2026 | [GIK-IceChain](https://github.com/ECMWFCode4Earth/Challenges_2026) | NaturalResources / Risk | Flujo de soporte retrospectivo para inundaciones en África Oriental; no importar datos africanos. |
+| 2026 | [MUST](https://github.com/ECMWFCode4Earth/Challenges_2026) | Risk | Proyecto presentado, finalidad concreta y código pendientes de verificación; no integrado. |
 | 2025 | [Fire Front Radar](https://eu-space.europa.eu/news/observer-how-code-earth-turns-open-source-collaboration-tools-earth-system-science) | ClimateIntelligence | Candidato complementario a Tabula Caloris: riesgo predictivo vs observación; no duplicar fuente ni afirmar disponibilidad. |
 | 2025 | [AI4AirQuality](https://codeforearth.ecmwf.int/project/ai4airquality-high-resolution-air-pollution-downscaling/) | ClimateIntelligence / Meteorology | Evaluar transferencia fuera de Europa; no usar pesos europeos sin validación. |
 | 2025 | [WEAVE](https://eu-space.europa.eu/news/observer-how-code-earth-turns-open-source-collaboration-tools-earth-system-science) | ClimateIntelligence | Método de eventos compuestos; no importar PECD europeo ni duplicar CausaLCEI. |
@@ -41,4 +47,4 @@ En EarthEngine: `python -m unittest test_copernicus_discovery -v`; instalar opci
 ## Evidencia de cambios iniciales
 - NaturalResources: 3 pruebas unitarias de cribado, [CI exitosa](https://github.com/CarlosVargasM/DeltaX-NaturalResources/actions/runs/50645329481).
 - ClimateIntelligence: 4 pruebas unitarias de cribado, [CI exitosa](https://github.com/CarlosVargasM/DeltaX-ClimateIntelligence/actions/runs/50645326025).
-- EarthEngine: 2 pruebas del adaptador con doble, [CI exitosa](https://github.com/CarlosVargasM/DeltaX-EarthEngine/actions/runs/50645323843). El intento de instalación de GeoBridge 0.1.16 en el entorno no encontró una distribución disponible; no se ha ejecutado su paquete real.
+- EarthEngine: 2 pruebas del adaptador con doble, [CI exitosa](https://github.com/CarlosVargasM/DeltaX-EarthEngine/actions/runs/50645323843). La instalación local no encontró el paquete, pero [CI con paquete real](https://github.com/CarlosVargasM/DeltaX-EarthEngine/actions/runs/50645475138) instaló por hash la rueda GeoBridge 0.1.16 y retornó 44 resultados de catálogo C3S para temperature.
