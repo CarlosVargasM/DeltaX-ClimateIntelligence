@@ -25,3 +25,6 @@ Para ejecutar las pruebas locales, usa `python3 -m unittest discover -v`.
 
 ## Code for Earth · evaluación y cribado experimental
 [Metodología, pruebas y limitaciones](docs/code-for-earth-2019-2026.md).
+
+## ClimateSET / Code for Earth
+[Motor de cribado y evidencia numérica compartida](docs/hazard-screening.md) · [Interfaz](docs/hazard-screening.html). No modifica motores existentes.

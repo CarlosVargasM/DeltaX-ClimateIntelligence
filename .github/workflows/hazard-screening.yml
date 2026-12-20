@@ -1,0 +1,20 @@
+name: ClimateSET and Code for Earth evidence
+on:
+  push:
+    paths:
+      - 'docs/hazard-screening*'
+      - 'tests/hazard-screening.test.mjs'
+      - '.github/workflows/hazard-screening.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/hazard-screening.test.mjs
+      - run: node --check docs/hazard-screening-ui.mjs
