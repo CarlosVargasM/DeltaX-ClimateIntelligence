@@ -9,6 +9,7 @@ on:
       - 'upstream_numeric_benchmark.py'
       - 'upstream_atmospheric_fire.py'
       - 'reference_diagnostics_benchmark.py'
+      - 'project_diagnostics_benchmark.py'
       - 'upstream_climate_calibration.py'
       - 'upstream_pyroscope_benchmark.cjs'
       - '.github/workflows/code-for-earth-check.yml'
@@ -24,6 +25,8 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m unittest test_codeforearth_screening test_ibicus_benchmark -v
+      - name: Run independent project diagnostics on fictional data
+        run: python project_diagnostics_benchmark.py
 
   upstream-ibicus:
     runs-on: ubuntu-latest
