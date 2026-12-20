@@ -7,6 +7,7 @@ on:
       - 'test_ibicus_benchmark.py'
       - 'requirements-ibicus.lock'
       - 'upstream_numeric_benchmark.py'
+      - 'upstream_atmospheric_fire.py'
       - 'upstream_climate_calibration.py'
       - 'upstream_pyroscope_benchmark.cjs'
       - '.github/workflows/code-for-earth-check.yml'
@@ -113,3 +114,41 @@ jobs:
         run: python -m pip install numpy==1.26.4 pandas==2.2.3 xarray==2024.11.0 scipy==1.14.1 matplotlib==3.9.2 cdsapi==0.6.1
       - name: Run original numeric component benchmarks
         run: python upstream_climate_calibration.py "$RUNNER_TEMP/c4e-methods"
+
+  upstream-atmospheric-fire:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fetch pinned original source only
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/c4e-atmospheric"
+          mkdir -p "$root"
+          fetch_source() {
+            mkdir -p "$(dirname "$root/$2")"
+            curl --fail --silent --show-error --location --retry 3 "https://raw.githubusercontent.com/$1" -o "$root/$2"
+            test "$(git hash-object "$root/$2")" = "$3"
+          }
+          fetch_source 'ECMWFCode4Earth/AIr-wise/bc2deb645c517bbc79a96033c3d9bcf3bb83dd0b/src/airwise/uncertainty/distributions.py' 'airwise_distributions.py' '667b2b3394b54984dfab6540fcad68fb59c22e71'
+          fetch_source 'ECMWFCode4Earth/AIr-wise/bc2deb645c517bbc79a96033c3d9bcf3bb83dd0b/src/airwise/uncertainty/interpolation.py' 'airwise_interpolation.py' 'ca2d71e5dea3dabf82640ea1ad18c3129a936505'
+          fetch_source 'ECMWFCode4Earth/wildfire-explorer/bad74d869129c5db65a3dcc0433bfc2f5aff133a/emission_explorer/GfasActivityReader.py' 'gfas_reader.py' '602e72bf47cec0920a488f47ab27243c85a23cb8'
+          fetch_source 'ECMWFCode4Earth/atmospheric-explorer/30e72f2b95c23a60cd486494b77830df88767a20/atmospheric_explorer/__init__.py' 'atmospheric_explorer/__init__.py' 'feb50c9f443afa5453502b1627d463c52c307a34'
+          fetch_source 'ECMWFCode4Earth/atmospheric-explorer/30e72f2b95c23a60cd486494b77830df88767a20/atmospheric_explorer/api/__init__.py' 'atmospheric_explorer/api/__init__.py' '81a712235c99bb975157fa11d01e645f81ce2612'
+          fetch_source 'ECMWFCode4Earth/atmospheric-explorer/30e72f2b95c23a60cd486494b77830df88767a20/atmospheric_explorer/api/config.py' 'atmospheric_explorer/api/config.py' '3e687b751e4b96ba3fc27a559011060890441466'
+          fetch_source 'ECMWFCode4Earth/atmospheric-explorer/30e72f2b95c23a60cd486494b77830df88767a20/atmospheric_explorer/api/loggers.py' 'atmospheric_explorer/api/loggers.py' '1f4fedfb9080f0166bc791e39e29ad5983445a31'
+          fetch_source 'ECMWFCode4Earth/atmospheric-explorer/30e72f2b95c23a60cd486494b77830df88767a20/atmospheric_explorer/api/os_manager.py' 'atmospheric_explorer/api/os_manager.py' '5d21d7e6b0afb1354617e2e271c72ecf16a1864f'
+          fetch_source 'ECMWFCode4Earth/atmospheric-explorer/30e72f2b95c23a60cd486494b77830df88767a20/atmospheric_explorer/api/shape_selection/__init__.py' 'atmospheric_explorer/api/shape_selection/__init__.py' '9bc1d0491c91c5fc4d88a4f29920cea7e402f137'
+          fetch_source 'ECMWFCode4Earth/atmospheric-explorer/30e72f2b95c23a60cd486494b77830df88767a20/atmospheric_explorer/api/shape_selection/config.py' 'atmospheric_explorer/api/shape_selection/config.py' '2e5a0b66783a929443b8499c9c8fea60385e3ac1'
+          fetch_source 'ECMWFCode4Earth/atmospheric-explorer/30e72f2b95c23a60cd486494b77830df88767a20/atmospheric_explorer/api/shape_selection/shape_selection.py' 'atmospheric_explorer/api/shape_selection/shape_selection.py' 'cd503a3ce553227be05b6af2abeda5f0ec6c7a28'
+          fetch_source 'ECMWFCode4Earth/atmospheric-explorer/30e72f2b95c23a60cd486494b77830df88767a20/atmospheric_explorer/api/shape_selection/shapefile.py' 'atmospheric_explorer/api/shape_selection/shapefile.py' '974f82b611d84ecc8957907163441e76dacbcb36'
+          fetch_source 'ECMWFCode4Earth/atmospheric-explorer/30e72f2b95c23a60cd486494b77830df88767a20/atmospheric_explorer/api/data_interface/data_transformations.py' 'atmospheric_explorer/api/data_interface/data_transformations.py' 'a436714d0c1bcda68792bd784463c88da40fc973'
+      - name: Install numerical dependencies
+        run: python -m pip install numpy==1.26.4 pandas==2.2.3 xarray==2024.11.0 scipy==1.14.1 statsmodels==0.14.4 geopandas==1.0.1 shapely==2.0.6 matplotlib==3.9.2 psycopg2-binary==2.9.10 sqlalchemy==2.0.36 requests==2.32.3
+      - name: Execute original components on synthetic numerical fixtures
+        run: python upstream_atmospheric_fire.py "$RUNNER_TEMP/c4e-atmospheric"
