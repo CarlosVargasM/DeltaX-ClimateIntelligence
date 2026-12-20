@@ -8,6 +8,7 @@ on:
       - 'requirements-ibicus.lock'
       - 'upstream_numeric_benchmark.py'
       - 'upstream_atmospheric_fire.py'
+      - 'reference_diagnostics_benchmark.py'
       - 'upstream_climate_calibration.py'
       - 'upstream_pyroscope_benchmark.cjs'
       - '.github/workflows/code-for-earth-check.yml'
@@ -152,3 +153,35 @@ jobs:
         run: python -m pip install numpy==1.26.4 pandas==2.2.3 xarray==2024.11.0 scipy==1.14.1 statsmodels==0.14.4 geopandas==1.0.1 shapely==2.0.6 matplotlib==3.9.2 psycopg2-binary==2.9.10 sqlalchemy==2.0.36 requests==2.32.3
       - name: Execute original components on synthetic numerical fixtures
         run: python upstream_atmospheric_fire.py "$RUNNER_TEMP/c4e-atmospheric"
+
+  upstream-reference-diagnostics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fetch original vAirify Python files only
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/c4e-reference-diagnostics"
+          mkdir -p "$root"
+          fetch_source() {
+            mkdir -p "$(dirname "$root/$2")"
+            curl --fail --silent --show-error --location --retry 3 "https://raw.githubusercontent.com/$1" -o "$root/$2"
+            test "$(git hash-object "$root/$2")" = "$3"
+          }
+          fetch_source 'ECMWFCode4Earth/vAirify/5a8f534f7a4f8a0bfb3f714e0bdfc466f554501a/air-quality-backend/etl/src/common/unit_converter.py' 'etl/src/common/unit_converter.py' '6097169e2a01cb6c290445bcf34ccb7312951369'
+          fetch_source 'ECMWFCode4Earth/vAirify/5a8f534f7a4f8a0bfb3f714e0bdfc466f554501a/air-quality-backend/etl/src/forecast/forecast_data.py' 'etl/src/forecast/forecast_data.py' '7250b59eb7e90d274f560c77bd076101ae3581dc'
+          fetch_source 'ECMWFCode4Earth/vAirify/5a8f534f7a4f8a0bfb3f714e0bdfc466f554501a/air-quality-backend/etl/src/in_situ/openaq_adapter.py' 'etl/src/in_situ/openaq_adapter.py' '99879d358d1735b7cd05456f5560232f4b4e520e'
+          fetch_source 'ECMWFCode4Earth/vAirify/5a8f534f7a4f8a0bfb3f714e0bdfc466f554501a/air-quality-backend/shared/src/aqi/pollutant_type.py' 'shared/src/aqi/pollutant_type.py' '35eb5ba9625d7dae1458c47df93ff65e442e5965'
+          fetch_source 'ECMWFCode4Earth/vAirify/5a8f534f7a4f8a0bfb3f714e0bdfc466f554501a/air-quality-backend/shared/src/database/in_situ.py' 'shared/src/database/in_situ.py' '67f71d2ce39ba38283dec422e1abab608a7a3493'
+          fetch_source 'ECMWFCode4Earth/vAirify/5a8f534f7a4f8a0bfb3f714e0bdfc466f554501a/air-quality-backend/shared/src/database/locations.py' 'shared/src/database/locations.py' '90acc1cc3a93285e3b51149285a277bf652973e0'
+          fetch_source 'ECMWFCode4Earth/vAirify/5a8f534f7a4f8a0bfb3f714e0bdfc466f554501a/air-quality-backend/shared/src/database/mongo_db_operations.py' 'shared/src/database/mongo_db_operations.py' 'cb8743cb5b7579fa89cc4b73a0c8232880d0ee92'
+      - name: Install numerical dependencies
+        run: python -m pip install numpy==1.26.4 pandas==2.2.3 xarray==2024.11.0 pymongo==4.10.1 scipy==1.14.1 scikit-learn==1.5.2
+      - name: Test original adapter and independent reference diagnostics
+        run: python reference_diagnostics_benchmark.py "$RUNNER_TEMP/c4e-reference-diagnostics"
