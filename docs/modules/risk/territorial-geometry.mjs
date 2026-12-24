@@ -12,7 +12,7 @@ export async function arcgis(layer,bbox,fetcher=fetch){
  const query=layer.replace(/\/$/,'')+'/query?';const common={where:'1=1',geometry:bbox.join(','),geometryType:'esriGeometryEnvelope',inSR:'4326',spatialRel:'esriSpatialRelIntersects'};
  const ids=await json(query+new URLSearchParams({...common,returnIdsOnly:'true',f:'json'}),fetcher);
  if(ids.exceededTransferLimit||!Array.isArray(ids.objectIds))throw Error('No se acreditó la lista completa de IDs');
- const all=[...new Set(ids.objectIds)];if(all.length>10000)throw Error('Demasiados registros; reduzca área');
+ const all=[...new Set(ids.objectIds)];
  const features=[];
  for(let i=0;i<all.length;i+=100){const batch=all.slice(i,i+100);const p=collection(await json(query+new URLSearchParams({objectIds:batch.join(','),outFields:'*',returnGeometry:'true',outSR:'4326',f:'geojson'}),fetcher));
  if(p.exceededTransferLimit||p.features.length!==batch.length)throw Error('Respuesta incompleta: no se calcula ausencia ni superficie');features.push(...p.features)}
