@@ -6,17 +6,18 @@ export async function loadMaster(fetcher=fetch){
   if(!response.ok)throw new Error("HTTP "+response.status);
   const raw=await response.json();
   const rows=Array.isArray(raw)?raw.filter(r=>r?.country==="SV"):raw;
-  const expected=new Set(Array.from({length:25},(_,i)=>"SV-"+String(i+1).padStart(2,"0")));
-  if(!Array.isArray(rows)||rows.length!==25||!rows.every(r=>r&&typeof r.name==="string"&&expected.delete(r.id)))throw new Error("Invalid master");
+  if(!Array.isArray(rows))throw new Error("Invalid master");
   const gr=await fetcher(GEOMETRY_URL,{cache:"no-store"});
   if(!gr.ok)throw new Error("Geometry HTTP "+gr.status);
   const geometry=await gr.json();
-  const records=geometry.cooperatives;
-  if(!records||Object.keys(records).length!==rows.length)throw new Error("Geometry ID mismatch");
-  return rows.map(row=>{
-    const rec=records[row.id];
-    if(!rec||rec.cooperative_id!==row.id||rec.target_ha!==row.reported_area_ha||!rec.reference)throw new Error("Geometry reference mismatch: "+row.id);
-    return {...row,reference:rec.reference};
+  const counts=new Map();
+  for(const row of rows)if(typeof row?.id==="string")counts.set(row.id,(counts.get(row.id)||0)+1);
+  return rows.filter(row=>typeof row?.id==="string"&&row.id.trim()&&typeof row.name==="string"&&row.name.trim()&&counts.get(row.id)===1).map(row=>{
+    const rec=geometry.cooperatives?.[row.id];
+    const site=geometry.additional_sites?.[row.id];
+    if(rec&&!site&&rec.cooperative_id===row.id&&rec.target_ha===row.reported_area_ha&&rec.reference)return {...row,reference:rec.reference,geometry_status:"available"};
+    if(site&&!rec&&site.territory_id===row.id&&site.country===row.country&&site.area_ha===row.reported_area_ha&&["Polygon","MultiPolygon"].includes(site.geometry?.type))return {...row,reference:site.reference??null,geometry:site.geometry,geometry_status:"available"};
+    return {...row,reference:null,geometry:null,geometry_status:"unavailable"};
   });
 }
 export function context(row){
