@@ -1,8 +1,14 @@
 // Shared spatial adapter for DeltaX Risk, Water and Biodiversity.
 export const countries={SLV:'El Salvador',PER:'Perú',DOM:'República Dominicana',PAN:'Panamá'};
 export function polygon(raw,t){
- const f=raw?.type==='FeatureCollection'&&raw.features.length===1?raw.features[0]:raw?.type==='Feature'?raw:{type:'Feature',properties:{},geometry:raw};
- if(!['Polygon','MultiPolygon'].includes(f?.geometry?.type)||!t.booleanValid(f)||!(t.area(f)>0))throw Error('Se requiere un único polígono/multipolígono válido WGS84.');
+ let f;
+ if(raw?.type==='FeatureCollection'){
+  const valid=raw.features.filter(x=>['Polygon','MultiPolygon'].includes(x?.geometry?.type)&&t.booleanValid(x)&&t.area(x)>0);
+  if(!valid.length)throw Error('No hay polígonos válidos');
+  f=valid.length===1?valid[0]:t.union(t.featureCollection(valid));
+  if(valid.length!==raw.features.length)f={...f,properties:{...f.properties,excludedGeometryCount:raw.features.length-valid.length}};
+ }else f=raw?.type==='Feature'?raw:{type:'Feature',properties:{},geometry:raw};
+ if(!['Polygon','MultiPolygon'].includes(f?.geometry?.type)||!t.booleanValid(f)||!(t.area(f)>0))throw Error('Se requiere geometría poligonal válida WGS84.');
  const b=t.bbox(f);if(b.some(x=>!Number.isFinite(x))||b[0]<-180||b[2]>180||b[1]<-90||b[3]>90||b[2]-b[0]>=180)throw Error('Extensión WGS84 inválida');
  return f;
 }
@@ -19,16 +25,16 @@ export async function arcgis(layer,bbox,fetcher=fetch){
  return {type:'FeatureCollection',features};
 }
 export function intersectReport(aoi,raw,t){
- const features=collection(raw).features,rows=[],clips=[];let other=0;
+ const features=collection(raw).features,rows=[],clips=[];let other=0;const invalid=[];
  for(const [i,f] of features.entries()){
  if(!['Polygon','MultiPolygon'].includes(f.geometry?.type)){other++;continue}
- if(!t.booleanValid(f))throw Error('Geometría inválida en registro '+(i+1));
+ if(!t.booleanValid(f)){invalid.push(i+1);continue}
  const cut=t.intersect(t.featureCollection([aoi,f]));if(!cut)continue;
  const ha=t.area(cut)/10000;if(ha<=0)continue;clips.push(cut);rows.push({feature:i+1,ha,properties:f.properties||{}});
  }
  const combined=clips.length===1?clips[0]:clips.length?t.union(t.featureCollection(clips)):null;
  const aoiHa=t.area(aoi)/10000,ha=combined?t.area(combined)/10000:0;
- return {aoiHa,ha,percent:100*ha/aoiHa,rows,nonPolygonCount:other,clipped:t.featureCollection(clips),uniqueOverlap:combined};
+ return {aoiHa,ha,percent:100*ha/aoiHa,rows,nonPolygonCount:other,invalidGeometryRecords:invalid,complete:invalid.length===0,clipped:t.featureCollection(clips),uniqueOverlap:combined};
 }
 export function distances(point,raw,t){return collection(raw).features.map((f,i)=>{
  const g=f.geometry;let km=null;
