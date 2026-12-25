@@ -1,11 +1,31 @@
 // Shared runtime adapter: never stores or duplicates master records.
 export const MASTER_URL="https://raw.githubusercontent.com/CarlosVargasM/DeltaX-MRV/main/engine/DeltaX-Master-Cooperatives.json";
 export const GEOMETRY_URL=MASTER_URL.replace("DeltaX-Master-Cooperatives.json","DeltaX-Master-Geometries.json");
+function geometryReference(geometry){
+  const polygons=geometry?.type==="Polygon"?[geometry.coordinates]:geometry?.type==="MultiPolygon"?geometry.coordinates:[];
+  // A scanline midpoint inside the widest available polygon interval, excluding holes.
+  let best=null;
+  for(const rings of polygons){
+    const ys=[...new Set(rings.flat().map(p=>p[1]))].sort((a,b)=>a-b);
+    for(let i=1;i<ys.length;i++){
+      const lat=(ys[i-1]+ys[i])/2, xs=[];
+      for(const ring of rings)for(let j=1;j<ring.length;j++){
+        const [x1,y1]=ring[j-1], [x2,y2]=ring[j];
+        if((y1>lat)!==(y2>lat))xs.push(x1+(lat-y1)*(x2-x1)/(y2-y1));
+      }
+      xs.sort((a,b)=>a-b);
+      for(let j=1;j<xs.length;j+=2){
+        const width=xs[j]-xs[j-1];
+        if(width>0&&(!best||width>best.width))best={lat,lon:(xs[j]+xs[j-1])/2,width};
+      }
+    }
+  }
+  return best?{lat:best.lat,lon:best.lon,source:"derived_from_master_geometry"}:null;
+}
 export async function loadMaster(fetcher=fetch){
   const response=await fetcher(MASTER_URL,{cache:"no-store"});
   if(!response.ok)throw new Error("HTTP "+response.status);
-  const raw=await response.json();
-  const rows=Array.isArray(raw)?raw.filter(r=>r?.country==="SV"):raw;
+  const rows=await response.json();
   if(!Array.isArray(rows))throw new Error("Invalid master");
   const gr=await fetcher(GEOMETRY_URL,{cache:"no-store"});
   if(!gr.ok)throw new Error("Geometry HTTP "+gr.status);
@@ -16,7 +36,7 @@ export async function loadMaster(fetcher=fetch){
     const rec=geometry.cooperatives?.[row.id];
     const site=geometry.additional_sites?.[row.id];
     if(rec&&!site&&rec.cooperative_id===row.id&&rec.target_ha===row.reported_area_ha&&rec.reference)return {...row,reference:rec.reference,geometry_status:"available"};
-    if(site&&!rec&&site.territory_id===row.id&&site.country===row.country&&site.area_ha===row.reported_area_ha&&["Polygon","MultiPolygon"].includes(site.geometry?.type))return {...row,reference:site.reference??null,geometry:site.geometry,geometry_status:"available"};
+    if(site&&!rec&&site.territory_id===row.id&&site.country===row.country&&site.area_ha===row.reported_area_ha&&["Polygon","MultiPolygon"].includes(site.geometry?.type))return {...row,reference:site.reference??geometryReference(site.geometry),geometry:site.geometry,geometry_status:"available"};
     return {...row,reference:null,geometry:null,geometry_status:"unavailable"};
   });
 }
@@ -51,9 +71,9 @@ export function mount(doc=document,fetcher=fetch){
   if(!anchor)return;
   const fields=JSON.parse(anchor.dataset.dxCooperative||"{}");
   const make=(tag,text)=>{const e=doc.createElement(tag);if(text)e.textContent=text;return e;};
-  const label=make("label","Cooperativa / Cooperative ");
+  const label=make("label","Cooperativa o sitio / Cooperative or site ");
   const select=make("select");select.id="dx-master-select";select.disabled=true;
-  select.setAttribute("aria-label","Cooperativa / Cooperative");
+  select.setAttribute("aria-label","Cooperativa o sitio / Cooperative or site");
   const status=make("span");status.id="dx-master-status";status.setAttribute("role","status");
   const apply=make("button","Usar referencia / Use reference");apply.type="button";apply.id="dx-master-apply";apply.disabled=true;
   const refresh=make("button","Actualizar / Refresh");refresh.type="button";refresh.id="dx-master-refresh";
@@ -85,7 +105,9 @@ export function mount(doc=document,fetcher=fetch){
     try{
       rows=await loadMaster(fetcher);
       select.replaceChildren(new Option("Seleccionar / Select",""),...rows.map(r=>new Option(r.name,r.id)));
-      select.value=prior;select.disabled=false;show();status.textContent=rows.length+" cooperativas";
+      select.value=prior;select.disabled=false;show();
+      const sites=rows.filter(r=>r.entity_type==="monitoring_site").length;
+      status.textContent=(rows.length-sites)+" cooperativas"+(sites?" · "+sites+" sitios de monitoreo":"");
     }catch(e){rows=[];selected=null;select.replaceChildren(new Option("Sin conexión / Unavailable",""));info.textContent="";status.textContent="Maestro no disponible: "+e.message;}
   }
   select.addEventListener("change",()=>{active=null;show();});
