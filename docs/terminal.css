@@ -3,3 +3,6 @@
 
 .climate-hex{background:none;border:0}.climate-hex svg{filter:drop-shadow(0 1px 2px #0008)}.climate-hex text{pointer-events:none}
 [hidden]{display:none!important}
+/* Terminal with territory selector: scroll when the panels do not fit instead of collapsing them. */
+main:has(>[data-dx-cooperative]){overflow:auto}main:has(>[data-dx-cooperative])>*{flex-shrink:0}main:has(>[data-dx-cooperative])>.grid{min-height:400px}
+#dx-local-climate{overflow:auto}@media(max-width:900px){main:has(>[data-dx-cooperative])>.grid{min-height:640px}}

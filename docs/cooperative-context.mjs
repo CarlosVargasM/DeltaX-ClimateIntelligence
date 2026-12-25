@@ -80,7 +80,7 @@ export function mount(doc=document,fetcher=fetch){
   const info=make("div");info.id="dx-master-info";info.style.cssText="font-size:12px;line-height:1.5;overflow-wrap:anywhere";
   const hint=make("div",anchor.dataset.dxNote||"La coordenada es de referencia; no representa el perímetro ni una medición. / Reference coordinate, not a boundary or observation.");
   hint.style.fontSize="11px";
-  label.append(select);anchor.style.cssText="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;margin:8px 0;border:1px solid currentColor;box-sizing:border-box;max-width:100%";
+  label.append(select);anchor.style.cssText="display:flex;flex-flow:row wrap;align-items:center;gap:8px;padding:8px;margin:8px 0;border:1px solid currentColor;box-sizing:border-box;max-width:100%";
   info.style.flexBasis="100%";hint.style.flexBasis="100%";
   anchor.append(label,apply,refresh,status,info,hint);
   let rows=[],selected=null,active=null;
