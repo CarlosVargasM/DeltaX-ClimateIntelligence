@@ -1,0 +1,55 @@
+name: Climate limit regression
+on:
+  push:
+    paths:
+      - .github/workflows/climate-limit-regression.yml
+      - timesfm_forecast.py
+      - docs/modules/early-warning/app.mjs
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  csv:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8765 >/tmp/server.log 2>&1 &
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import assert from 'node:assert/strict';
+          const b=await chromium.launch();
+          try{
+            const p=await b.newPage();
+            await p.goto('http://localhost:8765/docs/modules/early-warning/field.html');
+            const csv='territorio,amenaza,fecha,indicador,umbral,direccion,accion,fuente\n'+Array.from({length:501},(_,i)=>'SV-05,lluvia,2026-12-24,20,10,superior,revision,'+'x'.repeat(10000)).join('\n');
+            assert.ok(Buffer.byteLength(csv)>5000000);
+            await p.locator('#file').setInputFiles({name:'test.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
+            await p.locator('form').first().locator('button').click();
+            await p.waitForFunction(()=>document.querySelector('tbody').rows.length===501);
+            assert.equal(await p.locator('#download').isEnabled(),true);
+            console.log('CSV bytes',Buffer.byteLength(csv),'rows',501);
+          }finally{await b.close()}
+          JS
+  timesfm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install 'timesfm[torch]'
+      - run: |
+          python - <<'PY'
+          import numpy as np
+          from timesfm_forecast import run
+          result=run((10+np.sin(np.arange(1200)/20)).tolist(),7)
+          assert result['holdout_context_used']==1193
+          assert result['forecast_context_used']==1200
+          assert len(result['forecast'])==7
+          print('Native TimesFM inference context:',result['holdout_context_used'],result['forecast_context_used'])
+          PY
