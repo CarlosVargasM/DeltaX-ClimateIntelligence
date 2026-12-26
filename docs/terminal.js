@@ -80,7 +80,7 @@ let dxLocalRevision=0;
 globalThis.addEventListener("deltax:cooperative",async({detail:c})=>{
   const rev=++dxLocalRevision, out=document.getElementById("dx-local-climate");
   if(!out)return;
-  out.replaceChildren();if(c.lat===null||c.lon===null){out.textContent="Sin coordenada de referencia.";return;}
+  out.replaceChildren();if(!c)return;if(c.lat===null||c.lon===null){out.textContent="Sin coordenada de referencia.";return;}
   out.textContent="Consultando NASA POWER: "+c.label;
   try{
     const result=await queryNASA({lat:c.lat,lon:c.lon});
