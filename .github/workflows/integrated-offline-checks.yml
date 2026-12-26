@@ -49,6 +49,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           from html.parser import HTMLParser
+          from urllib.parse import urlsplit
           p = Path('docs/integrated.html')
           class Links(HTMLParser):
               def __init__(self):
@@ -60,7 +61,12 @@ jobs:
           parser=Links(); parser.feed(p.read_text())
           assert len(set(parser.urls)) >= 2, parser.urls
           for url in parser.urls:
-              assert (p.parent / url).is_file(), url
+              parsed = urlsplit(url)
+              if parsed.scheme in ('https', 'http') and parsed.netloc:
+                  print('External link (not checked offline)', url)
+                  continue
+              assert not parsed.scheme and not parsed.netloc, url
+              assert (p.parent / parsed.path).is_file(), url
               print('OK', url)
           PY
           find . -name '*.mjs' -not -path './.git/*' -print0 | xargs -0 -r -n1 node --check
